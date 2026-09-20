@@ -1,0 +1,34 @@
+# Comparison with Frameworks
+
+This page is for someone deciding whether to build on this runtime or on a general agent framework. It describes differences in design, not in quality.
+
+## What frameworks optimize for
+
+Most agent frameworks make it fast to compose prompts, chain calls, orchestrate several agents, add memory and retrieval, and switch providers. Their loop is flexible and the controls are typically options: a callback that can veto a call, a maximum iteration count, a human-in-the-loop node that suspends a graph.
+
+## What this runtime optimizes for
+
+The controls are the product and the loop is minimal.
+
+| Concern | Typical framework | agent-runtime |
+|---|---|---|
+| Who decides whether a tool runs | the model, sometimes a callback | the policy, always, after schema validation, with the model having no handle to it |
+| Pausing for a human | in-process suspension, sometimes serialized | a durable row with a hash over the exact request; any later process can decide and resume |
+| Re-execution after approval | the model may be asked again | only the recorded request executes, and only if policy still agrees |
+| Limits | iteration counts, sometimes token budgets | steps, failures, loops, calls, tokens, cost, active time, elapsed time, approval expiry, enforced before the action |
+| Audit | logging and tracing hooks | an append-only event log committed with the state |
+| Crash recovery | checkpointing of the graph state | interrupted steps with consumer reconciliation; side effects never re-run by the runtime |
+| Testing | mocks of the provider | a scripted agent and scripted, recording, and replaying models; the whole loop runs without a provider |
+| Scope | orchestration, prompts, memory, providers, UI | the loop and its controls; nothing else |
+
+## When to use a framework instead
+
+When the task is mostly prompt engineering and composition, when the tools are harmless, when a human is in the chat loop anyway, or when several agents must coordinate. This runtime has no orchestration, no prompt machinery, no memory, and no multi-provider layer, and adds them only when a consumer demonstrates the need.
+
+## When to use this
+
+When the agent reads untrusted input and takes actions with consequences, when a human must approve specific actions out of band and possibly days later, when the record of what happened has to be complete and trustworthy, and when the behaviour has to be testable without a model.
+
+## Using both
+
+Nothing prevents a framework from being the agent: implement `Decide` by calling into it and returning its chosen tool call. The runtime's controls then apply regardless of what produced the decision.

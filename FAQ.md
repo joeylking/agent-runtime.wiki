@@ -1,0 +1,40 @@
+# FAQ
+
+**Is this an agent framework?**
+No. It is the loop and the controls around it. It has no prompts, memory, orchestration, or provider layer.
+
+**Which model providers does it support?**
+Any, through a two-method interface. The runtime ships scripted, recording, and replaying models; its first consumer adds an Ollama adapter. No provider adapter is bundled with the runtime.
+
+**Can the agent be a framework?**
+Yes. Implement `Decide` by calling into it and return the chosen tool call as a decision.
+
+**Why does the agent get all prior steps every time?**
+So it is stateless, so a resumed run in another process sees exactly what a continuous one would, and so the audit log and the agent's view are the same data.
+
+**Why is a denied request not the end of the run?**
+Because the agent may correct it. The consecutive-failure limit ends the run if denials repeat, and the policy can answer `abort` when a request shows the run cannot succeed.
+
+**What happens if a tool panics or hangs?**
+A panic is recovered and a hang is cancelled at the tool's timeout. Both become failure observations.
+
+**Can two processes run the same run?**
+The runtime does not lock. A consumer that needs exclusivity takes an OS lock around the store; the first consumer does.
+
+**What is an ambiguous model call?**
+One that timed out or lost its connection after dispatch. The provider may have completed it, so it is counted and charged conservatively.
+
+**Why are approvals hashed?**
+So that a modified approval row cannot be granted, and so that an approval for one request can never authorize a different one.
+
+**Does the runtime retry a tool after a crash?**
+Never. It marks the step interrupted and asks the consumer's reconciliation what happened.
+
+**Why SQLite?**
+One file, transactions, no service to run, and the consumer can keep its own tables beside the runtime's.
+
+**Is the API stable?**
+It is pre-1.0 and changes when its consumer needs it to. Changes come with tests and status rows.
+
+**How do I inspect a run?**
+Read the tables through the store's list methods, or attach an observer for live events. The first consumer's `runs show` command is an example renderer.
