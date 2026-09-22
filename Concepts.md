@@ -2,7 +2,7 @@
 
 ## Run
 
-One execution of an agent toward a goal, under limits, with a status: `CREATED`, `RUNNING`, `WAITING_FOR_APPROVAL`, `INTERRUPTED`, `COMPLETED`, `FAILED`, or `CANCELLED`. The last three are terminal. A terminal run carries a reason such as `goal_completed`, `limit_steps`, `policy_abort`, `model_unavailable`, or `reconcile_conflict`, and a result when it completed. Runs also accumulate totals: steps, model calls, tokens, cost, and active time.
+One execution of an agent toward a goal, under limits, with a status: `CREATED`, `RUNNING`, `WAITING_FOR_APPROVAL`, `INTERRUPTED`, `COMPLETED`, `FAILED`, or `CANCELLED`. The last three are terminal. A terminal run carries a reason such as `goal_completed`, `limit_steps`, `policy_abort`, `model_unavailable`, `operator_cancelled`, or `reconcile_conflict`, and a result when it completed. Runs also accumulate totals: steps, model calls, tokens, cost, and active time.
 
 ## Step
 

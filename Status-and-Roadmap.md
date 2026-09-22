@@ -1,5 +1,9 @@
 # Status and Roadmap
 
+## Released: v0.1.1
+
+Adds operator cancel for a run that is not terminal, found necessary by the first real publication run of Repo Steward: a resume failed after the approval had been granted, and nothing could close the run.
+
 ## Released: v0.1.0
 
 The runtime that Repo Steward v0.1 runs on. `docs/status.md` in the repository lists every control with the test that verifies it. In summary, all of the following are verified by named tests:

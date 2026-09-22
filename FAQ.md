@@ -24,6 +24,9 @@ The runtime does not lock. A consumer that needs exclusivity takes an OS lock ar
 **What is an ambiguous model call?**
 One that timed out or lost its connection after dispatch. The provider may have completed it, so it is counted and charged conservatively.
 
+**I approved a run and no longer want it. Now what?**
+An approval cannot be un-approved. Call `Cancel` on the run; it ends as `operator_cancelled` and the recorded request never executes.
+
 **Why are approvals hashed?**
 So that a modified approval row cannot be granted, and so that an approval for one request can never authorize a different one.
 

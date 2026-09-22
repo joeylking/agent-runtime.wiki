@@ -17,6 +17,8 @@ err := driver.Reject(ctx, runID, approvalID, "reviewer", "note")
 
 `Approve` recomputes the hash from the stored fields and refuses a row that does not match, so a modified approval cannot be granted. `Reject` cancels the run with reason `approval_rejected`. Neither continues the run.
 
+A decided approval cannot be decided again. A run that was approved but never resumed, or that the operator no longer wants for any reason, is closed with `Cancel`, which ends any non-terminal run as `operator_cancelled`, fails the in-flight step with an observation naming the cancellation, and leaves approvals as they are. The caller must hold whatever lock keeps other processes off the run; the runtime does not lock. This came from the first real publication run, where a resume failed after approval and nothing could close the run.
+
 An approval may carry an expiry from the run's `ApprovalTTL`. An expired approval cancels the run with `approval_expired` when it is next approved or resumed.
 
 ## Resuming
