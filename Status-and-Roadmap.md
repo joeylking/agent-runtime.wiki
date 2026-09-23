@@ -1,5 +1,9 @@
 # Status and Roadmap
 
+## Released: v0.1.2
+
+Fixes two replay recorder defects reported by Casework: provider raw bytes were HTML-escaped and re-indented on disk, and identical requests overwrote each other so replay served the last response for every call.
+
 ## Released: v0.1.1
 
 Adds operator cancel for a run that is not terminal, found necessary by the first real publication run of Repo Steward: a resume failed after the approval had been granted, and nothing could close the run.

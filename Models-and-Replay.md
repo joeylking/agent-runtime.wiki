@@ -34,6 +34,8 @@ The `replay` package provides three models so tests never call a provider:
 - **Recorder** wraps a live model and writes each response to a directory, keyed by the model name and a canonical hash of the request.
 - **Replayer** serves responses from a directory and fails on a miss.
 
+Two properties came from the second consumer, Casework, which feeds raw provider messages back into later requests. First, the provider's raw bytes are stored as a JSON string, never as embedded JSON, so replay returns them byte-identical: an embedded value would be re-indented and, with the default encoder, HTML-escaped, and a request rebuilt from it would hash to a different key. Second, identical requests are stored in sequence, the first at `<key>.json` and the rest at `<key>.<n>.json`, and replayed in the order recorded; a request made more times than it was recorded is unrecorded, because the replayed session has diverged. Re-recording a key replaces its whole sequence.
+
 Because the key covers the whole request, a recording is invalidated by any change to the system prompt, the tool descriptions or schemas, or the shape of tool results. That is a feature: it makes silent drift between what was measured and what is running impossible.
 
 Run replayed tests with the provider address pointed at a closed port, so a replayer that fell through to a live call would fail loudly.
