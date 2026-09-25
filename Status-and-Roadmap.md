@@ -2,6 +2,10 @@
 
 This page is what is released. The forward plan has its own page now: [Roadmap](Roadmap), which mirrors `docs/roadmap.md` and its eight items.
 
+## Released: v0.2.1, with the nested modules at v0.1.1
+
+The audit summary for a reply cut off by the output cap or without a tool call now says so instead of reporting an unknown decision kind. Roadmap item 8: `CONTRIBUTING.md`, `SECURITY.md`, issue forms, runnable `Example` functions verified by `go test`, a pre-1.0 compatibility promise, and every module's `go` directive at 1.26 with CI on 1.26 and 1.27. No API change; the nested modules re-pin the core and drop to 1.26.
+
 ## Released: v0.2.0, with providers/ollama, providers/anthropic, providers/openai, and mcp at v0.1.0
 
 Roadmap items 1 and 2. Nested modules carry their own tags with a directory prefix, so `go get github.com/joeylking/agent-runtime/mcp@v0.1.0` and `go get github.com/joeylking/agent-runtime@v0.2.0` are separate steps. Both consumers deleted the code these modules replace and their recorded replays passed unchanged, which is the byte-faithfulness proof the roadmap asked for. The release also added, from the migrations: matchable sentinels in `view` and `providers`, `render.DefaultObservation` and `render.InterruptedText`, and `ollama.Name` and `openai.Name`.

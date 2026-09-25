@@ -26,6 +26,7 @@
 - [Status and Roadmap](Status-and-Roadmap)
 - [Roadmap](Roadmap)
 - [Design Decisions](Design-Decisions)
+- [Contributing](Contributing)
 
 **Reference**
 - [FAQ](FAQ)

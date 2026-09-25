@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Go 1.27 or later. The only dependencies are a pure-Go SQLite driver and a JSON Schema validator; no network access is needed after modules download, and nothing in the library calls a model unless you give it one.
+Go 1.26 or later; CI runs every module on the current and previous release. The only dependencies are a pure-Go SQLite driver and a JSON Schema validator; no network access is needed after modules download, and nothing in the library calls a model unless you give it one.
 
 ## Run the example that needs nothing
 

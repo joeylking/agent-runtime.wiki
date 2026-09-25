@@ -87,9 +87,11 @@ The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a J
 
 `CONTRIBUTING.md`, `SECURITY.md`, issue templates, runnable `Example_` functions for pkg.go.dev, a stated pre-1.0 compatibility promise, a public roadmap issue mirroring the file, and support for the current and previous Go release.
 
+**Shipped in v0.2.1** with the nested modules at v0.1.1: see [Contributing](Contributing), `SECURITY.md`, the issue forms, the `Example` functions on pkg.go.dev, the compatibility promise in the README, [issue #3](https://github.com/joeylking/agent-runtime/issues/3), and every module building on Go 1.26 and 1.27.
+
 ## Sequence
 
-Items 1 and 2 first, in that order, because 2 needs a provider adapter to demonstrate against. Item 8 lands alongside them. Items 3 through 6 follow as consumer evidence arrives. Item 7 is continuous.
+Items 1, 2, and 8 have shipped. Items 3 through 6 follow as consumer evidence arrives. Item 7 is continuous.
 
 ## Next
 
