@@ -155,6 +155,8 @@ In the core module, standard library only. An adapter for a provider none of the
 | `SynthesizeToolUseID(i)` | names the *i*th tool use for a provider that returns no id; ids only have to be unique within a request |
 | `PriceFor(prices, name)` | the price recorded for a name, or an **error** |
 | `Free(names...)` | zero-price entries for local models |
+
+`ollama.Name(model)` and `openai.Name(model)` return the default reported name, for a consumer that keys a price table or a recording directory before it builds the adapter.
 | `Merge(tables...)` | one table from several; later tables win |
 | `ParseDollars(s)` | `5`, `4.41`, or `$0.50` into micros, rounded to the nearest micro; negatives, NaN, and infinities refused |
 

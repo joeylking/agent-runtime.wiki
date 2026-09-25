@@ -82,18 +82,29 @@ render.Options{
 Repo Steward keeps the default ids and window and overrides both turns, because its assistant turn carries no reason text and its results are rendered as a labelled head plus content:
 
 ```go
+calls := func(st agentrt.Step) bool {
+    return st.Decision.Kind == agentrt.DecideToolCall && st.Decision.Tool != ""
+}
 render.Options{
     Opening:       a.opening,
     RecentResults: a.RecentResults,
     Assistant: func(st agentrt.Step, id string) []agentrt.ContentBlock {
+        if !calls(st) {
+            return nil // the default text turn
+        }
         return []agentrt.ContentBlock{{Type: "tool_use", ToolUseID: id, Name: st.Decision.Tool, Input: orEmpty(st.Decision.Args)}}
     },
     Observation: func(st agentrt.Step, id string, full bool) agentrt.ContentBlock {
+        if !calls(st) {
+            return agentrt.ContentBlock{} // the default nudge
+        }
         return agentrt.ContentBlock{Type: "tool_result", ToolUseID: id, Name: st.Decision.Tool,
             Content: renderObservation(st, full), IsError: st.Observation != nil && st.Observation.Failure()}
     },
 }
 ```
+
+The guards are not optional. Because `Decide` records `no_tool_call` and `truncated` decisions, every consumer's hooks are called for steps that called nothing, and returning the zero values there is what lets the renderer deliver the nudge. A hook that formats results its own way can still reuse the runtime's handling for the steps it does not care about by calling `render.DefaultObservation(st, id, full, maxBytes)`, and the interruption re-request sentence is exported as `render.InterruptedText` so a custom format keeps the one sentence the interruption contract depends on.
 
 A consumer targeting the Anthropic adapter gets the raw block's type from `Model.RawAssistantBlock()`; see [Provider Adapters](Provider-Adapters).
 
