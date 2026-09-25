@@ -1,8 +1,8 @@
 # Roadmap
 
-This page mirrors `docs/roadmap.md` in the repository, which is the authoritative version. Two consumers, [repo-steward](https://github.com/joeylking/repo-steward) and [casework](https://github.com/joeylking/casework), run on v0.1. The roadmap turns what those consumers demonstrated into things other people can use. It is ordered by leverage, and every item names the consumer evidence that justifies it, because the rule from [decision 1](Design-Decisions) still holds: abstractions are added when a consumer demonstrates the need, not before.
+This page mirrors `docs/roadmap.md` in the repository, which is the authoritative version. Two consumers, [repo-steward](https://github.com/joeylking/repo-steward) and [casework](https://github.com/joeylking/casework), run on v0.2. The roadmap turns what those consumers demonstrated into things other people can use. It is ordered by leverage, and every item names the consumer evidence that justifies it, because the rule from [decision 1](Design-Decisions) still holds: abstractions are added when a consumer demonstrates the need, not before.
 
-**Items 1 and 2 are implemented in the working tree and not yet released.** What they contain is documented on [Provider Adapters](Provider-Adapters), [Rendering Model Context](Rendering-Model-Context), [The Operator Command](Operator-Command), and [MCP Tools](MCP-Tools); `docs/status.md` lists each capability with the test that verifies it. Items 3 onward are not built.
+**Items 1 and 2 shipped in v0.2.0**, with the nested modules `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` each tagged v0.1.0, and both consumers deleted their copies with their recorded replays passing unchanged. What they contain is documented on [Provider Adapters](Provider-Adapters), [Rendering Model Context](Rendering-Model-Context), [The Operator Command](Operator-Command), and [MCP Tools](MCP-Tools); `docs/status.md` lists each capability with the test that verifies it. Items 3 onward are not built.
 
 ## What the runtime is for
 

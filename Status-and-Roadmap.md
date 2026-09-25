@@ -2,9 +2,9 @@
 
 This page is what is released. The forward plan has its own page now: [Roadmap](Roadmap), which mirrors `docs/roadmap.md` and its eight items.
 
-## In the working tree, not yet released
+## Released: v0.2.0, with providers/ollama, providers/anthropic, providers/openai, and mcp at v0.1.0
 
-Roadmap items 1 and 2 are implemented and tested, pending a release:
+Roadmap items 1 and 2. Nested modules carry their own tags with a directory prefix, so `go get github.com/joeylking/agent-runtime/mcp@v0.1.0` and `go get github.com/joeylking/agent-runtime@v0.2.0` are separate steps. Both consumers deleted the code these modules replace and their recorded replays passed unchanged, which is the byte-faithfulness proof the roadmap asked for. The release also added, from the migrations: matchable sentinels in `view` and `providers`, `render.DefaultObservation` and `render.InterruptedText`, and `ollama.Name` and `openai.Name`.
 
 - **what both consumers rebuilt**: the `providers` helpers, `render`, `trace`, `view`, the `NeedApproval` and `DecodePresentation` policy helpers, the `cmd/agentrt` operator command, the three provider adapters as nested modules, and `examples/live`. See [Provider Adapters](Provider-Adapters), [Rendering Model Context](Rendering-Model-Context), and [The Operator Command](Operator-Command);
 - **the MCP tool adapter**: the `mcp` nested module, which puts an MCP server's tools behind the same validation, policy, limits, and audit log as any other tool. See [MCP Tools](MCP-Tools).
