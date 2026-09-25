@@ -4,7 +4,7 @@
 No. It is the loop and the controls around it. It has no prompts, memory, orchestration, or provider layer.
 
 **Which model providers does it support?**
-Any, through a two-method interface. The runtime ships scripted, recording, and replaying models; its first consumer adds an Ollama adapter. No provider adapter is bundled with the runtime.
+Any, through a two-method interface. Three adapters ship, each a nested module so its dependencies stay out of the core: Ollama, any OpenAI-compatible endpoint, and the Claude API through the official SDK. The runtime also ships scripted, recording, and replaying models. See [Provider Adapters](Provider-Adapters).
 
 **Can the agent be a framework?**
 Yes. Implement `Decide` by calling into it and return the chosen tool call as a decision.
@@ -30,6 +30,9 @@ An approval cannot be un-approved. Call `Cancel` on the run; it ends as `operato
 **Why are approvals hashed?**
 So that a modified approval row cannot be granted, and so that an approval for one request can never authorize a different one.
 
+**Can it use MCP servers?**
+Yes, through the `mcp` module, which exposes a server's tools as runtime tools. An operator classifies each one, the tool set is pinned by schema and description, and the server's own annotations are never a source of permission. See [MCP Tools](MCP-Tools).
+
 **Does the runtime retry a tool after a crash?**
 Never. It marks the step interrupted and asks the consumer's reconciliation what happened.
 
@@ -40,4 +43,4 @@ One file, transactions, no service to run, and the consumer can keep its own tab
 It is pre-1.0 and changes when its consumer needs it to. Changes come with tests and status rows.
 
 **How do I inspect a run?**
-Read the tables through the store's list methods, or attach an observer for live events. The first consumer's `runs show` command is an example renderer.
+`cmd/agentrt`: `runs`, `show`, `events`, in aligned text or JSON. Under it, the `view` package's read models over the store's list methods, and `trace` for live events through an observer. See [The Operator Command](Operator-Command).

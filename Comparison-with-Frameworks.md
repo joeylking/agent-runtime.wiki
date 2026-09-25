@@ -19,11 +19,14 @@ The controls are the product and the loop is minimal.
 | Audit | logging and tracing hooks | an append-only event log committed with the state |
 | Crash recovery | checkpointing of the graph state | interrupted steps with consumer reconciliation; side effects never re-run by the runtime |
 | Testing | mocks of the provider | a scripted agent and scripted, recording, and replaying models; the whole loop runs without a provider |
-| Scope | orchestration, prompts, memory, providers, UI | the loop and its controls; nothing else |
+| Tools from an MCP server | registered as the server describes them, annotations included | an operator classifies each one, the tool set is pinned by schema and description, and the same policy, limits, and log apply |
+| Scope | orchestration, prompts, memory, providers, UI | the loop and its controls, plus the plumbing two consumers proved they had to write anyway |
 
 ## When to use a framework instead
 
-When the task is mostly prompt engineering and composition, when the tools are harmless, when a human is in the chat loop anyway, or when several agents must coordinate. This runtime has no orchestration, no prompt machinery, no memory, and no multi-provider layer, and adds them only when a consumer demonstrates the need.
+When the task is mostly prompt engineering and composition, when the tools are harmless, when a human is in the chat loop anyway, or when several agents must coordinate. This runtime has no orchestration, no prompt machinery, and no memory, and adds them only when a consumer demonstrates the need.
+
+What it does now have is the plumbing around the loop that every consumer wrote for itself: adapters for Ollama, OpenAI-compatible endpoints, and the Claude API, each a separate module; a renderer from recorded steps to messages; an MCP adapter; an operator command; trace and read models. That is not a provider abstraction and not a framework — there is no layer that translates between providers, no prompt template, and nothing that composes agents — but it does mean the comparison is no longer "a framework gives you the adapters and this does not". See [Provider Adapters](Provider-Adapters) and [MCP Tools](MCP-Tools).
 
 ## When to use this
 

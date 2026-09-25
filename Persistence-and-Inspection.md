@@ -19,11 +19,17 @@ A consumer may keep its own tables in the same file under its own migrations, an
 
 ## Reading
 
-`GetRun`, `ListRuns`, `ListSteps`, `ListModelCalls`, `ListApprovals`, `GetApproval`, and `ListEvents` read the state. A consumer's inspection command is a thin renderer over these.
+`GetRun`, `ListRuns`, `ListSteps`, `ListModelCalls`, `ListApprovals`, `GetApproval`, and `ListEvents` read the state.
+
+The `view` package is the read model above them, so a consumer's inspection command does not have to invent one: `RunSummary` and `StepSummary` are a run and a step as an operator needs to see them, `Runs`, `Summary`, and `Steps` build them, and `PendingApproval` implements the rule for choosing the approval an operator means — a named one must be pending, and without a name the run must have exactly one, with the error naming the candidates when it does not. The model totals come from the run row, so a summary costs no extra query.
+
+`cmd/agentrt` is a thin renderer over `view` and is what the runtime ships instead of a UI: `runs`, `show`, `events`, `approve`, `reject`, and `cancel`, in aligned text or `-json`, against `-db` or `AGENTRT_DB`. It has no `resume`, because resuming continues the loop and that needs the consumer's agent, tools, and policy. See [The Operator Command](Operator-Command).
 
 ## Observing
 
 `Config.Observer` receives every event after its transaction commits. Use it for live tracing; it is not a substitute for the log, which is durable and ordered by sequence.
+
+The `trace` package has the two observers worth having: `trace.Writer(w)` prints one aligned line per event, and `trace.JSONL(w)` writes one JSON object per event with HTML escaping off, for a collector. Both are safe for concurrent events, because the runtime delivers them from whichever goroutine committed them. `events` replays a stored log through the same two, so what an operator reads afterwards is what they watched.
 
 ## Event types
 

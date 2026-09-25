@@ -14,6 +14,8 @@ Runs, steps, approvals, and model calls are the source of truth; events are appe
 
 Every tool request passes schema validation and then a policy evaluated by the runtime with a read-only view of the run. The agent receives outcomes as observations and has no handle to the policy. Repository content, dependency sources, and command output are untrusted input to the model; whatever the model concludes from them, the set of actions it can take is bounded by code the model cannot influence. The alternatives, asking the model to confirm risky actions or giving it a permissions tool, put the decision inside the thing being defended against. The cost is that policy needs domain facts, so the consumer supplies them through an interface that is testable without a model. This decision is the premise of the project and is not revisited.
 
+A fourth record, on operator-classified tools, is being written alongside the MCP adapter; this page will cover it once it lands.
+
 ## Smaller decisions worth recording
 
 - **Decisions are recorded before validation.** The log must show what the agent asked for, not only what was accepted.

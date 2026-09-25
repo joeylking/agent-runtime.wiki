@@ -24,11 +24,32 @@ Return an error only for infrastructure failures. A model that produced nothing 
 
 ## Model-driven agents
 
-Render the steps into the provider's message shape: for each tool-call step an assistant tool-use block, then a user tool-result block with the observation and an error flag when it was a failure. Summarize older results and keep the recent ones in full if context is a concern. Send the fixed system prompt, the messages, and `in.Tools` through `in.Model.Generate`. Take the first tool use as the decision.
+A model agent is now `render` plus a provider adapter, and the whole of it fits on a screen:
 
-Keep the system prompt constant and free of untrusted content. Untrusted content belongs in tool results, labelled as data, so that the model's requests are reproducible and recordable.
+```go
+type agent struct{}
 
-If the provider returns text without a tool call, one nudge is reasonable; a second failure is a `fail` decision.
+func (a *agent) Decide(ctx context.Context, in agentrt.StepInput) (agentrt.Decision, error) {
+    msgs := render.Messages(in, render.Options{Opening: opening})
+    resp, err := in.Model.Generate(ctx, agentrt.ModelRequest{
+        System: system, Messages: msgs, Tools: in.Tools, MaxOutputTokens: 4096,
+    })
+    if err != nil {
+        return agentrt.Decision{}, err
+    }
+    return render.Decide(resp), nil
+}
+
+func opening(in agentrt.StepInput) string {
+    return "The counter starts at 0. " + in.Run.Goal
+}
+```
+
+`render.Messages` turns the recorded steps into an assistant turn and a tool-result turn each, with synthesized tool-use ids, a recent-results window, and a content cap; `render.Decide` maps the response back to a decision. The model comes from a nested module — `ollama.New`, `openai.New`, `anthropic.New` — and is given to the driver as `ModelConfig.Model`, not to the agent. See [Rendering Model Context](Rendering-Model-Context) and [Provider Adapters](Provider-Adapters). `examples/live` is this code with four tools and a policy around it.
+
+What is left to write is the opening message and the system prompt. Keep the system prompt constant and free of untrusted content. Untrusted content belongs in tool results, labelled as data, so that the model's requests are reproducible and recordable. Domain facts belong in the opening message, which is the one hook `render` requires.
+
+Do not retry inside `Decide` when the model returns no tool call. `render.Decide` records such a reply as a deliberately invalid decision kind, the driver observes it as `invalid_decision`, the step counts against the consecutive-failure limit, and the next render nudges the model with what went wrong. That keeps the failure in the audit log and under the driver's limits instead of inside a loop only the agent can see.
 
 ## Scripted agents
 

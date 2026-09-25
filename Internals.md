@@ -13,7 +13,15 @@
 | `hash.go` | canonical JSON and SHA-256 helpers for observations, approvals, and replay keys |
 | `replay/` | scripted, recording, and replaying models |
 | `scripted/` | the scripted agent |
-| `examples/scripted/` | the runnable example |
+| `providers/` | the dependency-free helpers every provider adapter shares, and the price table helpers |
+| `render/` | recorded steps to model messages, and a response back to a decision |
+| `trace/` | the aligned and JSON Lines event observers |
+| `view/` | the run, step, and approval read models |
+| `cmd/agentrt/` | the operator command |
+| `examples/scripted/` | the runnable example with no model |
+| `examples/live/` | the same tools against a local model, pausing for an operator |
+
+Nested modules, each with its own `go.mod` so its dependencies stay out of the core: `providers/ollama`, `providers/openai`, `providers/anthropic`, and `mcp`. `./...` in the root module does not reach them; see [Provider Adapters](Provider-Adapters) for the workspace that does.
 
 ## The loop
 

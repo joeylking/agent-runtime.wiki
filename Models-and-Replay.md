@@ -9,7 +9,15 @@ type Model interface {
 }
 ```
 
-A request has a system prompt, messages of content blocks, tool specifications, and an output cap. A response has text, tool uses, usage, and a stop reason. Return a `TransientError` for failures worth retrying, such as a connection refused or a server overload; anything else is not retried.
+A request has a system prompt, messages of content blocks, tool specifications, and an output cap. A response has text, tool uses, usage, a stop reason, and the provider's raw bytes. Return a `TransientError` for failures worth retrying, such as a connection refused or a server overload; anything else is not retried, and a timeout is returned bare so the caller can charge it as ambiguous.
+
+## The adapters that implement it
+
+Three adapters ship, each a nested module in the repository: `providers/ollama`, `providers/openai`, and `providers/anthropic`. They are not a provider abstraction — there is no layer between them and this interface — but they mean a consumer no longer writes one. [Provider Adapters](Provider-Adapters) covers them in full; two conventions matter everywhere else.
+
+**`Name()` is `<provider>:<model>`** — `ollama:qwen3:30b-a3b`, `anthropic:claude-opus-5`. The name keys the price table and the recording directory, so one prefixed namespace holds several providers without collisions, and a run's model calls say which provider served them. `anthropic.Prices()` is keyed by these names; `ollama.Free(...)` and `openai.Free(...)` record local models as free, which is what `providers.PriceFor` needs to tell a free model from an unpriced one.
+
+**`Config.Name` overrides it.** That exists for a consumer whose recordings or price table already use another name: Casework's recordings are keyed by the model name together with the request hash, so adopting the prefixed name would turn every recorded response into a miss. An override keeps existing recordings valid, at the cost of pricing the model by hand.
 
 ## The accounting caller
 
@@ -24,7 +32,7 @@ The driver wraps the model in a `ModelCaller` and gives that to the agent. For e
 
 Exhausting retries ends the run as `model_unavailable`. Crossing a limit ends it with the matching limit reason. Every attempt is visible in the store and the event log.
 
-Configuration: `CallTimeout` defaults to two minutes, `MaxRetries` to two, `Backoff` to one second. Prices are per model name in a `PriceTable`; an unpriced model costs zero.
+Configuration: `CallTimeout` defaults to two minutes, `MaxRetries` to two, `Backoff` to one second. Prices are per model name in a `PriceTable`; an unpriced model costs zero, which is why `providers.PriceFor` treats a missing price as an error rather than as free — silently charging nothing would defeat a cost limit on a paid model.
 
 ## Replay
 

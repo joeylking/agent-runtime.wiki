@@ -13,6 +13,9 @@ Everything runs in memory or against a temporary SQLite file, with no network an
 | `interrupted_test.go` | interrupted steps, reconciliation outcomes, side effects never re-executed |
 | `model_test.go` | accounting rows, usage and cost, call limits before dispatch, projected token and cost limits, transient retries, exhaustion, ambiguous attempts, record and replay |
 | `limits_test.go` | active time excludes approval waits, elapsed time includes them, both end runs |
+| `policy_test.go` | the `require_approval` constructor and the typed presentation decoder |
+
+The packages above the nested modules — `providers`, `render`, `trace`, `view`, `cmd/agentrt` — are covered by their own tests in the same run. The nested modules are not: `./...` does not cross a `go.mod`, so they need a workspace, and each local provider adapter has one round trip behind the `live` build tag that is skipped in CI. [Provider Adapters](Provider-Adapters) has the commands.
 
 ## Patterns
 

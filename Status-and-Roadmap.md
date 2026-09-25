@@ -1,5 +1,16 @@
 # Status and Roadmap
 
+This page is what is released. The forward plan has its own page now: [Roadmap](Roadmap), which mirrors `docs/roadmap.md` and its eight items.
+
+## In the working tree, not yet released
+
+Roadmap items 1 and 2 are implemented and tested, pending a release:
+
+- **what both consumers rebuilt**: the `providers` helpers, `render`, `trace`, `view`, the `NeedApproval` and `DecodePresentation` policy helpers, the `cmd/agentrt` operator command, the three provider adapters as nested modules, and `examples/live`. See [Provider Adapters](Provider-Adapters), [Rendering Model Context](Rendering-Model-Context), and [The Operator Command](Operator-Command);
+- **the MCP tool adapter**: the `mcp` nested module, which puts an MCP server's tools behind the same validation, policy, limits, and audit log as any other tool. See [MCP Tools](MCP-Tools).
+
+`docs/status.md` in the repository has a section per item listing every capability with the test that verifies it. Two additions to the core came with them: the deliberately invalid decision kinds `truncated` and `no_tool_call`, and the `NeedApproval` and `DecodePresentation` helpers on the policy side.
+
 ## Released: v0.1.2
 
 Fixes two replay recorder defects reported by Casework: provider raw bytes were HTML-escaped and re-indented on disk, and identical requests overwrote each other so replay served the last response for every call.
@@ -26,11 +37,14 @@ The API is pre-1.0 and changes when its consumer needs it to.
 ## Not yet implemented
 
 - A blob table for large tool outputs; observations are stored inline.
-- An OpenTelemetry exporter for the event log.
+- An OpenTelemetry exporter for the event log; it is [roadmap](Roadmap) item 5.
+- An evaluation vocabulary, a consumer test kit, and a portable approval channel; items 3, 4, and 6.
 
 ## Not planned
 
-Multi-agent orchestration, a planning language, prompt templates, memory or retrieval, a multi-provider abstraction, a service mode, a user interface, and an MCP adapter. Each would be added when a consumer demonstrates the need and not before.
+Multi-agent orchestration, a planning language, prompt templates, memory or retrieval, a multi-provider abstraction, a service mode, and a user interface. Each would be added when a consumer demonstrates the need and not before.
+
+Note what is no longer on that list. An MCP adapter is implemented, because MCP servers turned out to be the clearest case of a large tool surface with nothing enforcing policy in front of it. Provider adapters are implemented as well, and that is not the same thing as a multi-provider abstraction: there are three adapters behind the one two-method interface the runtime already had, with no layer that translates between providers and no runtime type that switches them.
 
 ## How changes happen
 
