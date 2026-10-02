@@ -13,14 +13,20 @@ type Tool interface {
 
 | Field | Rule |
 |---|---|
-| `Name` | unique within the driver |
+| `Name` | non-empty and unique within the driver |
 | `Description` | for the model; keep it stable, it is part of every request |
-| `InputSchema` | JSON Schema; use `additionalProperties: false` so unknown arguments are rejected |
-| `SideEffect` | `read_only`, `local_mutation`, `remote_mutation`, or `destructive` |
+| `InputSchema` | JSON Schema, self-contained; use `additionalProperties: false` so unknown arguments are rejected |
+| `SideEffect` | `read_only`, `local_mutation`, `remote_mutation`, or `destructive`. It also decides what happens after a crash: only a `read_only` call is let continue without a reconciliation or an operator |
 | `Timeout` | required; the call is cancelled and the timeout becomes an observation |
 | `Terminal` | success completes the run with the result |
 
-`NewDriver` refuses a tool with a missing schema, a zero timeout, or an invalid side-effect class.
+`NewDriver` refuses a tool with an empty or duplicate name, an invalid side-effect class, a zero timeout, or a schema that is missing, is not valid JSON, is nested deeper than 256 levels, refers to anything outside itself, or does not compile.
+
+## Schema references
+
+A tool's input schema is compiled **from itself and the standard JSON Schema metaschemas only**. References inside the document (`"$ref": "#/$defs/path"`) resolve as usual, and a `$schema` naming a standard draft is fine, because the compiler carries those metaschemas. But a `$ref`, `$schema`, or `$id` naming a file or a URL fails registration with an error saying the schema refers outside itself; nothing is read or fetched. The compiler's default loader would otherwise read any `file:` URL, so a schema could read the operator's files or block on a named pipe. Inline what you referenced, or put it under `$defs`.
+
+The depth bound applies to the schema too, because the schema is part of every approval request the tool is named in, and that request must hash.
 
 ## Design rules
 
@@ -32,7 +38,9 @@ type Tool interface {
 
 **Return errors for tool failures, not results describing failures.** An error becomes a `tool_error` observation, counts toward the consecutive-failure limit, and is visible to the policy as a failed step. A result that says "failed" inside its content is invisible to both.
 
-**Use `ErrAbortRun` for conditions that make continuing pointless.** For example, a frozen artifact found invalid at publication. The run ends `FAILED` with reason `tool_abort` and the detail.
+**Journal side effects, and expect to be asked again.** After a crash, a call that was executing a tool that is not `read_only` is re-run only if the consumer's reconciliation says so or an operator approves an `interrupted_side_effect`, and then it is the same request, on the same step. A tool that can recognize its own earlier attempt, by a deterministic id or a marker in the outside system, turns that re-run into an answer from its record instead of a second effect. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
+
+**Use `ErrAbortRun` for conditions that make continuing pointless.** For example, a frozen artifact found invalid at publication. The run ends `FAILED` with reason `tool_abort` and the detail, in the same transaction that ends the step. This is unchanged in v0.3.
 
 **Mark terminal tools.** A tool that finishes the task should be terminal so the agent cannot keep acting after success.
 
@@ -42,6 +50,14 @@ type Tool interface {
 
 `ToolCall` carries the run id and step id the driver assigned, so a tool can journal its own work against them. It is the only place a tool learns which run it serves.
 
-## Panics and timeouts
+## What the runtime refuses at the boundary
 
-A panic inside `Call` is recovered and becomes a `tool_error` observation. A timeout cancels the context and becomes a `tool_error`. Neither ends the run by itself; the consecutive-failure limit does if they repeat.
+The side effect has happened by the time `Call` returns, so its record must survive whatever the tool returned. `ToolResult.Content` must be usable JSON (one well-formed value, valid UTF-8, nested no deeper than 256 levels, no repeated object key, no escaped surrogate outside a pair), because the content is stored and hashed, and anything else would be stored or hashed lossily. Content that fails is **not** dropped and does not panic: the step ends with a `tool_error` observation whose content keeps the bytes as a string (base64 under `content_base64` when they are not UTF-8) beside the reason, with `"failure": "invalid_content"`. It counts toward the consecutive-failure limit like any tool error. Empty content becomes `{}`.
+
+## Panics, timeouts, and cancellation
+
+A panic inside `Call` is recovered and becomes a `tool_error` observation. A timeout cancels the context and becomes a `tool_error` with `"failure": "timeout"`. Neither ends the run by itself; the consecutive-failure limit does if they repeat.
+
+A tool that fails because the **caller's** context was cancelled is observed as `interrupted`, not as an error, because its outcome is unknown. Its observation is still recorded, on a context that outlives the cancellation, and the cancellation is returned afterwards.
+
+A tool keeps running if its run is cancelled by an operator or its process loses the run's [lease](Run-Lease): the runtime does not recall a call in flight. After an operator's cancel its outcome is appended to the run as a late `step.tool_finished` event; after a lost lease it is not recorded, and the new owner treats the step as interrupted.

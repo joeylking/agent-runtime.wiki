@@ -2,44 +2,80 @@
 
 ## Files
 
+The driver was one file until v0.3.0, when it was split into the files below as pure moves; what each file holds is what the loop does at that stage.
+
 | File | Contents |
 |---|---|
 | `agentrt.go` | every public type: run, step, decision, observation, tool, policy, approval, agent, reconciliation, event, limits |
-| `driver.go` | `NewDriver`, `Start`, `StartWithID`, the loop, `Approve`, `Reject`, `Resume` |
-| `store.go` | `OpenStore`, migrations, queries, and the transaction helper that writes state and events together |
-| `model.go` | model types, the accounting caller, price table, retries, limits, token estimation |
-| `policy.go` | `PolicyFunc`, `SideEffectPolicy`, `DefaultPolicy` |
-| `schema.go` | JSON Schema compilation and validation |
-| `hash.go` | canonical JSON and SHA-256 helpers for observations, approvals, and replay keys |
+| `driver.go` | `Config`, `NewDriver`, `Start`, `StartWithID`, the per-driver claim on runs it is executing |
+| `loop.go` | the loop: limit checks, the decision, validation, the one dispatch over policy outcomes (`apply`) shared with resume, tool execution |
+| `step.go` | starting, recording, and ending a step; `settle`, which ends a step and its run in one transaction; the late `step.tool_finished` after an operator's cancel |
+| `approval.go` | the approval hash, the pause, `Approve`, `Reject`, `ApproveShown`, `RejectShown`, `Cancel`, and expiry |
+| `resume.go` | `Resume`: the approved path, the interrupted path, reconciliation, and the `interrupted_side_effect` pause |
+| `lease.go` | the run lease: `DefaultLeaseTTL`, the heartbeat, and release |
+| `cache.go` | the step cache: the loop's kept steps and approvals, and the mirrors handed to the agent and the policy |
+| `store.go` | `OpenStore`, `OpenExisting`, migrations, file-mode checks, queries, page reads, the lease statements, and the transaction helper that writes state and events together |
+| `store_mode_unix.go`, `store_mode_other.go` | whether the file-mode rules apply on this platform, and how to read a file's owner |
+| `model.go` | model types, the accounting caller, reservations, retries and `Retry-After`, usage checks, the price table, token estimation |
+| `policy.go` | `PolicyFunc`, `SideEffectPolicy`, `DefaultPolicy`, `NeedApproval`, `DecodePresentation` |
+| `schema.go` | JSON Schema compilation, with no loader beyond the document and the standard metaschemas, and validation |
+| `hash.go` | the canonical JSON encoder, written out and pinned to the stored hashes; content hashes; the boundary check on consumer JSON (`checkJSON`, `checkDepth`); ids |
 | `replay/` | scripted, recording, and replaying models |
 | `scripted/` | the scripted agent |
-| `providers/` | the dependency-free helpers every provider adapter shares, and the price table helpers |
+| `providers/` | the dependency-free helpers every provider adapter shares |
 | `render/` | recorded steps to model messages, and a response back to a decision |
-| `trace/` | the aligned and JSON Lines event observers |
-| `view/` | the run, step, and approval read models |
+| `trace/` | the aligned and JSON Lines event observers, and `Sanitize` |
+| `view/` | the run, step, and approval read models, full and paged |
 | `cmd/agentrt/` | the operator command |
 | `examples/scripted/` | the runnable example with no model |
 | `examples/live/` | the same tools against a local model, pausing for an operator |
+| `examples/mcp/` | the MCP filesystem server behind the policy |
 
-Nested modules, each with its own `go.mod` so its dependencies stay out of the core: `providers/ollama`, `providers/openai`, `providers/anthropic`, and `mcp`. `./...` in the root module does not reach them; see [Provider Adapters](Provider-Adapters) for the workspace that does.
+Nested modules, each with its own `go.mod` so its dependencies stay out of the core: `providers/ollama`, `providers/openai`, `providers/anthropic`, and `mcp`, plus the two model examples. `./...` in the root module does not reach them; see [Provider Adapters](Provider-Adapters#developing-inside-the-repository) for the workspace that does.
 
 ## The loop
 
-`loop` runs until the run is terminal or paused. Each iteration: load the run; check step, failure, loop, and time limits; start a step and write `step.started`; call `Decide`; write the decision and `step.decided`; validate; evaluate policy and write `step.policy`; on allow, execute under the tool's timeout with panic recovery, write `step.tool_started` and `step.tool_finished`, and store the observation with its hash; on a terminal tool's success, finish the run `COMPLETED`; on require_approval, write the approval and pause; on abort, finish `FAILED`.
+`loop` runs until the run leaves `RUNNING`. Each iteration:
 
-Every write goes through `Store.tx`, which opens a transaction, runs the mutation, appends the events, commits, and only then delivers the events to the observer. An observer never sees an event whose state did not commit.
+1. read the run row, which model calls and an operator change; stop if it is no longer `RUNNING`, and stop with `ErrLeaseLost` if the lease is gone;
+2. on the first iteration, or when the cache is stale, load the run's steps and approvals; refuse to continue from a row that would not decode;
+3. check the step, failure, active-time, elapsed-time, and loop limits;
+4. start a step: claim the next index on the run (compare-and-set on the step count, status, and lease owner) and write `step.started`;
+5. call `Decide` with a fresh copy of the steps and approvals;
+6. record the decision verbatim, with unusable JSON moved to the `Invalid` fields, and write `step.decided`;
+7. validate; an invalid decision ends the step as `invalid_decision` and loops;
+8. on `complete` or `fail`, settle the step and the run together;
+9. evaluate the policy on a copy of the view and apply its outcome: on allow, check the lease is held and unexpired, mark the step executing, and write `step.policy` and `step.tool_started` in one transaction; execute under the tool's timeout with panic recovery; record the observation with its hash and `step.tool_finished`; a terminal tool's success or a tool abort settles the run; on deny, end the step; on abort, settle the run as `policy_abort`; on require_approval, write the approval and pause.
+
+Every write goes through `Store.tx`, which opens an immediate transaction, runs the mutation, appends the events, commits, and only then delivers the events to the observer. An observer never sees an event whose state did not commit. A panic inside the mutation rolls the transaction back and propagates.
+
+Every write the loop makes to a `RUNNING` run is guarded inside its transaction: the run must still be `RUNNING` and this driver must hold its lease, or the write fails with `ErrRunState` or `ErrRunLeased`, and the loop answers through `lost`, which returns the run as it now is if an operator cancelled it and `ErrLeaseLost` otherwise.
+
+## The step cache
+
+The loop loads its run's steps and approvals once, when `Start` or `Resume` enters it, and keeps them in a `runCache`. After each write commits, it decodes the columns that write bound, with the same code `ListSteps` and `ListApprovals` use, so what it keeps equals a fresh load. A write that fails applies nothing; a row that cannot be applied marks the cache stale and the next iteration reloads. Nothing is kept between loops.
+
+The agent and the policy each get a `mirror` of the cache: bytes of their own, copied only for a step that changed since the last handout, and fresh structs over them at every handout. Neither can reach the driver's copy or the other's. [Performance](Performance#the-step-cache) has the measurements and the equivalence tests; `Driver.reload`, reachable only from tests, runs the old reread-every-step path for comparison.
+
+## Clocks
+
+Two clocks are read. `Config.Now` stamps what is recorded and judges approval expiry and the time limits, one reading per recorded state change, in an order pinned by `TestDriver_ClockReadingsAreStable`: a consumer with a deterministic clock keys its own records on that sequence. The wall clock stamps leases and nothing else, and is never `Now`. See [Testing](Testing#the-clock-reading-contract).
 
 ## Identity
 
-Run and step ids come from `Config.NewID`, defaulting to random ids; `StartWithID` lets a consumer supply a run id it has already recorded elsewhere. `Config.Now` supplies time. Both are overridable for tests.
+Run and step ids come from `Config.NewID`, defaulting to random 128-bit hex ids; `StartWithID` lets a consumer supply a run id it has already recorded elsewhere. The lease owner is `Config.LeaseOwner` plus a random suffix per driver. `Config.Now` supplies time. All are overridable for tests.
 
 ## Resume paths
 
-`Resume` dispatches on the run's state. `WAITING_FOR_APPROVAL` with an approved approval: re-evaluate policy, execute the recorded request, continue. `RUNNING` with a step in flight: mark interrupted, reconcile, act on the outcome. Terminal: refuse.
+`Resume` dispatches on the run's state, after refusing a run this driver is already executing.
 
-## Single connection
+- **`WAITING_FOR_APPROVAL`**: take the awaiting step's latest approval; expire it if its `ApprovalTTL` or `GrantTTL` has passed; require it approved and its hash intact; check the recorded arguments against the tool's current schema; evaluate the policy while the run is still waiting; and apply the outcome through the same `apply` the loop uses, so the move to `RUNNING`, the lease, `step.policy`, and the tool start commit together.
+- **`RUNNING`**: refuse with `ErrRunLeased` while another owner's lease is live; otherwise take the lease and mark the steps in flight interrupted in one transaction, then reconcile, or pause an interrupted side effect for an operator, or continue. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
+- **Terminal**: refuse with `ErrRunState`.
 
-The store uses one SQLite connection in WAL mode. Queries must not be issued inside an open transaction on the same connection, or the process deadlocks. Load what you need before `tx`.
+## Connections
+
+The store uses one SQLite connection in WAL mode, plus, for a file-backed store opened for writing, a second connection used only by the lease heartbeat. The loop's seven hot statements are prepared on the main connection at open. Queries must not be issued inside an open transaction on the same connection, or the process deadlocks: load what you need before `tx`. A consumer transaction on `DB()` holds the main connection and stalls the loop, but not the heartbeat.
 
 ## Adding a public type
 

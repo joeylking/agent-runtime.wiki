@@ -28,7 +28,9 @@ assistant  ...
 
 The tool_use id is synthesized, because the runtime records a decision, not a provider message: by default `step_<index>`, which is stable for a given step whichever process renders it. That stability is what makes the audit log and the model's view the same data, and it is why a resumed run in a new process renders exactly what a continuous one would.
 
-Steps with no recorded decision are skipped: the step being decided, and any step interrupted before it decided. A step whose decision was not a tool call still appears — there is no tool_use block to render, so the assistant turn is the reason text alone and the user turn is a nudge.
+Steps with no recorded decision are skipped: the step being decided, and any step interrupted before it decided. A step whose decision was not a tool call still appears: there is no tool_use block to render, so the assistant turn is the reason text alone (or `(no tool call)` when there is none) and the user turn is a nudge.
+
+**Arguments that were not JSON.** Since v0.3 the runtime records such arguments out of band, in `Decision.InvalidArgs` (base64 with `InvalidBase64` when they were not UTF-8), with `Args` left empty, so the record of a call that could not be parsed never looks like one that could. `render.Args(decision)` is what the tool_use block carries: the arguments, `{}` when there were none, and for an out-of-band value the object `{"invalid_json": ...}` (or `"invalid_json_base64"`) that earlier releases stored in `Args` itself. A rendered conversation, and every replay key taken over one, is therefore exactly what it was. A custom `Assistant` hook that builds its own tool_use block should use `render.Args` for the same reason.
 
 ## The recent window and the content cap
 
@@ -36,12 +38,14 @@ Two numbers keep a long run's context from growing without bound:
 
 | Option | Default | Effect |
 |---|---|---|
-| `RecentResults` | 6 | results older than the last six are replaced by `[summary] ` and the observation's summary |
-| `MaxContentBytes` | 24000 | a result larger than this is replaced by its summary even inside the window |
+| `RecentResults` | 6 (`DefaultRecentResults`) | results older than the last six rendered steps are replaced by `[summary] ` and the observation's summary |
+| `MaxContentBytes` | 24000 (`DefaultMaxContentBytes`) | a result larger than this is replaced by its summary even inside the window |
 
-Both rely on tools writing a useful `Summary`, which is the practical reason [Writing Tools](Writing-Tools) asks for one. The decisions stay in full: what the agent asked for is small and is the part a model needs to see to know what it already tried. Only results shrink.
+The window counts **rendered** steps. A step skipped for having no decision does not take a place in it, so a run with an interrupted-while-deciding step still shows the last six results in full. (Before v0.3 the window counted raw steps, and such a step pushed a result out early.)
 
-An `interrupted` observation is rendered as neither content nor summary but as a re-request: the process died while the tool ran and its outcome is unknown, so the model is told to ask again and the tool answers from its own record. The runtime never re-executes a side effect on the agent's behalf; see [Interruption and Reconciliation](Interruption-and-Reconciliation).
+Both rely on tools writing a useful `Summary`, which is the practical reason [Writing Tools](Writing-Tools) asks for one. The decisions stay in full: what the agent asked for is small, since `Decide` caps the reason, and is the part a model needs to see to know what it already tried. Only results shrink.
+
+An `interrupted` observation is rendered as neither content nor summary but as a re-request, `render.InterruptedText`: the process died while the tool ran and its outcome is unknown, so the model is told to ask again and the tool answers from its own record. The runtime never re-executes a side effect on the agent's behalf, and since v0.3 an interrupted side effect that is not read-only does not reach the agent at all without a reconciliation or an operator's approval; what the agent sees this way is a read-only call, or a step the consumer's reconciliation let continue. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
 
 ## The hooks
 
@@ -104,20 +108,27 @@ render.Options{
 }
 ```
 
-The guards are not optional. Because `Decide` records `no_tool_call` and `truncated` decisions, every consumer's hooks are called for steps that called nothing, and returning the zero values there is what lets the renderer deliver the nudge. A hook that formats results its own way can still reuse the runtime's handling for the steps it does not care about by calling `render.DefaultObservation(st, id, full, maxBytes)`, and the interruption re-request sentence is exported as `render.InterruptedText` so a custom format keeps the one sentence the interruption contract depends on.
+The guards are not optional. Because `Decide` records `no_tool_call` and `truncated` decisions, every consumer's hooks are called for steps that called nothing, and returning the zero values there is what lets the renderer deliver the nudge. A hook that formats results its own way can still reuse the runtime's handling for the steps it does not care about by calling `render.DefaultObservation(st, id, full, maxBytes)`, which also accepts a step without a decision or without an observation and answers it with the nudge. The interruption re-request sentence is exported as `render.InterruptedText` so a custom format keeps the one sentence the interruption contract depends on.
 
 A consumer targeting the Anthropic adapter gets the raw block's type from `Model.RawAssistantBlock()`; see [Provider Adapters](Provider-Adapters).
 
 ## `Decide` and the two pseudo kinds
 
-`render.Decide` maps a response onto a decision:
+`render.Decide` maps a response onto a decision. The stop reasons it reads are exported as constants: `StopToolUse`, `StopEndTurn`, `StopMaxTokens`, `StopRefusal`, and `StopContextWindowExceeded` (`model_context_window_exceeded`).
 
 | Stop reason | Decision |
 |---|---|
-| `refusal` | `fail` — a model that declined will decline again, so the run ends rather than spending steps on it |
-| `max_tokens` | `truncated` (`agentrt.KindTruncated`) |
-| anything, with no tool use | `no_tool_call` (`agentrt.KindNoToolCall`) |
-| anything, with a tool use | `tool_call` from the **first** tool use, arguments defaulting to `{}`, the model's text as the reason, truncated to 500 bytes |
+| `refusal` | `fail`: a model that declined will decline again, so the run ends rather than spending steps on it |
+| `model_context_window_exceeded` | `fail`: the conversation no longer fits the model's context window, and it only grows. Before v0.3 it was treated as a truncation |
+| `max_tokens` | `truncated` (`agentrt.KindTruncated`), even when the reply carries a complete tool use |
+| anything, with no tool use | `no_tool_call` (`agentrt.KindNoToolCall`), with the model's text as the reason |
+| anything, with a tool use | `tool_call` from the **first** tool use, arguments defaulting to `{}`, the model's text as the reason |
+
+**The reason is capped on every branch** at `ReasonBytes` (500), after it is composed, so a long narration cannot dominate the next render through the reason field.
+
+**Tool uses that were not executed are named.** Only the first tool use executes. When a reply carries more, the reason says how many were not executed and names them, `[2 further tool call(s) not executed: write_file, delete_file]`, each name capped at `NameBytes` (64) and the note at half of `ReasonBytes`, with names that do not fit elided. The note is composed first and the model's text gets what is left of the cap, so the model is always told what did not run. The adapters switch parallel calls off where the provider allows it, but a server may ignore that, and Ollama has no such switch.
+
+These two are the cases the release notes name as changing what `render` produces for a recorded step, and so a replay key: a reply with more than one tool use, and a reply with no tool use whose text is longer than 500 bytes. The window change above can too, for a run holding a step with no decision. See [Upgrading to v0.3](Upgrading-to-v0.3#what-does-not-change).
 
 `truncated` and `no_tool_call` are decision kinds the runtime defines and **deliberately refuses to validate**. The driver records the decision verbatim, `validateDecision` rejects the unknown kind, and the step ends with an `invalid_decision` observation naming what was wrong. The next `Messages` reads the recorded kind and renders a nudge in place of a tool result:
 
@@ -143,7 +154,7 @@ One detail worth knowing: loop detection ignores steps whose observation was `in
 
 ## `Truncate`
 
-`Truncate(s, n)` shortens a string to at most *n* bytes without splitting a character and marks the cut with an ellipsis. `Decide` applies it to the model's text with `ReasonBytes` (500), so a long narration cannot dominate the next render through the reason field. It is exported because a consumer capping its own text wants the same rune-safe behaviour.
+`Truncate(s, n)` shortens a string to **at most n bytes, the "…" that marks the cut included**, without splitting a character. When n is too small to hold the mark, the cut is unmarked; a negative n is zero. A string already within n is returned unchanged. (Before v0.3 the mark was appended after cutting to n, so the result could exceed n by the mark's three bytes.) `Decide` applies it with `ReasonBytes`. It is exported because a consumer capping its own text wants the same rune-safe behaviour and the same bound.
 
 ## Next
 

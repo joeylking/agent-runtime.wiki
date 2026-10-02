@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Go 1.26 or later; CI runs every module on the current and previous release. The only dependencies are a pure-Go SQLite driver and a JSON Schema validator; no network access is needed after modules download, and nothing in the library calls a model unless you give it one.
+Go 1.26 or later. Every module's `go` directive is 1.26, so the current Go release and the one before it both build them, and CI runs every module on 1.26 and 1.27. The core's only dependencies are a pure-Go SQLite driver and a JSON Schema validator; no network access is needed after modules download, and nothing in the library calls a model unless you give it one.
 
 ## Run the example that needs nothing
 
@@ -15,29 +15,57 @@ go run ./examples/scripted
 
 The example drives a scripted agent through three in-memory tools, including one malformed request the runtime rejects and one destructive request the policy denies, then prints the persisted event trace. There is no model and no network. Reading that trace is the fastest way to see what the runtime records.
 
+It writes a fresh database under your per-user cache directory (`os.UserCacheDir()/agentrt`, created readable by you only) and prints its path as `database: <path>`; `-db path` names another. The database itself is created readable and writable by its owner only, like every database the runtime creates.
+
 ## Run the example that stops for you
 
-`examples/live` is the shortest complete consumer: the scripted example's tools plus a terminal one to finish on, an agent that is `render.Messages` and `render.Decide` around a model, a stderr trace, and a policy that sends the first change to the counter to an operator. It needs a local Ollama server and nothing else — no key, no account, no cost.
+`examples/live` is the shortest complete consumer: the scripted example's tools plus a terminal one to finish on, an agent that is `render.Messages` and `render.Decide` around a model, a stderr trace, and a policy that sends the first change to the counter to an operator. It needs a local Ollama server holding `qwen3:30b-a3b` and nothing else: no key, no account, no cost.
+
+The examples are their own modules, pinned to the released nested modules, so running them from a clone needs a workspace once:
+
+```sh
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./examples/live ./examples/mcp
+```
+
+Then:
 
 ```sh
 go run ./examples/live                              # pauses, and prints the two below
-go run ./cmd/agentrt -db <path> approve <run>
+go run ./cmd/agentrt -db <path> approve <run>       # prints the request, then asks
 go run ./examples/live -db <path> -resume <run>
 ```
 
-It runs `ollama:qwen3:30b-a3b` by default; `-model openai:<id>` with `-base-url http://127.0.0.1:11434/v1` runs the same agent through the OpenAI-compatible adapter. The example is its own module, because it imports the provider adapters, so running it from a clone needs the workspace [Provider Adapters](Provider-Adapters) describes. Those three commands are the whole point of the project in one sequence: the run stops itself before a change, a human grants a specific request, and the consumer continues it. Nothing between the pause and the resume is the model's decision.
+Its database defaults to a fixed name, `live.db`, under the same per-user cache directory, so the first and third commands find the same file without `-db`, but another account on a shared machine cannot pre-create or read it the way it could a fixed name in the shared temporary directory. The example prints both follow-up commands with the run id and the path filled in.
+
+`approve` shows you the waiting request (the tool, its arguments one field per line, the presentation the policy wrote) and then asks `approve approval <id> of run <run>? [y/N]`. Type `y`. From a script, where there is no terminal to ask at, pass `-approval <id>` or `-yes` instead; with neither, it refuses rather than guesses. See [The Operator Command](Operator-Command).
+
+Those three commands are the whole point of the project in one sequence: the run stops itself before a change, a human grants a specific request, and the consumer continues it. Nothing between the pause and the resume is the model's decision.
+
+It runs `ollama:qwen3:30b-a3b` by default; `-model openai:<id>` with `-base-url http://127.0.0.1:11434/v1` runs the same agent through the OpenAI-compatible adapter. Ctrl-C cancels between steps rather than killing the process outright, and once a run has been recorded the example prints the exact `-resume` command before it exits.
+
+## Run the demo with an MCP server
+
+`examples/mcp` is the demo the project leads with: a local model, the MCP filesystem server, reads allowed, and a write that waits for an operator. It also needs Node. The server is pinned by version and integrity hash in `examples/mcp/package-lock.json`, so install it once, without running any package's install scripts:
+
+```sh
+(cd examples/mcp && npm ci --ignore-scripts)
+go run ./examples/mcp pin
+go run ./examples/mcp run
+```
+
+[MCP Tools](MCP-Tools#the-demo) walks through it.
 
 ## Look at what happened
 
-`cmd/agentrt` is the operator surface over any runs database, including the scripted example's:
+`cmd/agentrt` is the operator surface over any runs database, including the scripted example's. Point it at the path the example printed:
 
 ```sh
-go run ./cmd/agentrt -db runs.db runs          # every run, newest first
-go run ./cmd/agentrt -db runs.db show <run>    # steps, and any approval waiting
-go run ./cmd/agentrt -db runs.db events <run>  # the audit log; -json for JSON Lines
+go run ./cmd/agentrt -db <path> runs          # every run, newest first, a page at a time
+go run ./cmd/agentrt -db <path> show <run>    # steps, and every approval waiting
+go run ./cmd/agentrt -db <path> events <run>  # the audit log; -json for JSON Lines
 ```
 
-It reads `-db` or `AGENTRT_DB` and exits 0, 1, or 2. See [The Operator Command](Operator-Command).
+It reads `-db` or `AGENTRT_DB`, opens only a database that already exists (a mistyped path is an error, never a new empty file), opens it read-only for these three commands, and exits 0, 1, or 2. See [The Operator Command](Operator-Command).
 
 ## Minimal consumer
 
@@ -54,21 +82,21 @@ driver, err := agentrt.NewDriver(agentrt.Config{
 run, err := driver.Start(ctx, "describe the goal", agentrt.DefaultLimits())
 ```
 
-`Start` blocks until the run ends or pauses. `run.Status` is then `COMPLETED`, `FAILED` with `run.Reason`, or `WAITING_FOR_APPROVAL`. A waiting run is continued with `Approve` or `Reject`, then `Resume`.
+`OpenStore` creates the file owner-only if it is new, and refuses one that group or others can write. `Start` blocks until the run ends or pauses. `run.Status` is then `COMPLETED`, `FAILED` with `run.Reason`, or `WAITING_FOR_APPROVAL`. A waiting run is continued with `Approve` or `Reject`, then `Resume`. While a run executes, the driver holds a [lease](Run-Lease) on it, so another process cannot resume it at the same time.
 
 ## Adding a model
 
 ```go
 driver, err := agentrt.NewDriver(agentrt.Config{
     ...
-    Model: &agentrt.ModelConfig{Model: myModel, Prices: prices},
+    Model: &agentrt.ModelConfig{Model: myModel, Prices: prices, MaxRetries: 2},
 })
 ```
 
-The agent then receives a `ModelCaller` in its `StepInput`. It is the agent's only handle to the model and does the accounting, retries, and limit checks. The model itself comes from a nested module:
+The agent then receives a `ModelCaller` in its `StepInput`. It is the agent's only handle to the model and does the accounting, retries, and limit checks. Retries are off unless `MaxRetries` is set. The model itself comes from a nested module:
 
 ```sh
-go get github.com/joeylking/agent-runtime/providers/ollama
+go get github.com/joeylking/agent-runtime/providers/ollama@v0.2.0
 ```
 
 ```go
@@ -80,7 +108,11 @@ See [Models and Replay](Models-and-Replay), [Provider Adapters](Provider-Adapter
 
 ## Adding recovery
 
-If your tools have side effects that survive a crash, set `Reconcile` in the configuration. It runs before an interrupted run continues and tells the runtime whether to continue, complete, wait, or stop. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
+If your tools have side effects that survive a crash, set `Reconcile` in the configuration. It runs before an interrupted run continues and tells the runtime whether to continue, complete, wait, or stop. Without it, a run whose crash interrupted a tool that is not read-only pauses for an operator rather than letting the agent ask for the same thing again. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
+
+## Coming from v0.2
+
+Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 opens an existing database: every older process and operator binary must be stopped first.
 
 ## Where to go next
 

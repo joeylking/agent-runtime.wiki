@@ -2,7 +2,9 @@
 
 ## Run
 
-One execution of an agent toward a goal, under limits, with a status: `CREATED`, `RUNNING`, `WAITING_FOR_APPROVAL`, `INTERRUPTED`, `COMPLETED`, `FAILED`, or `CANCELLED`. The last three are terminal. A terminal run carries a reason such as `goal_completed`, `limit_steps`, `policy_abort`, `model_unavailable`, `operator_cancelled`, or `reconcile_conflict`, and a result when it completed. Runs also accumulate totals: steps, model calls, tokens, cost, and active time.
+One execution of an agent toward a goal, under limits, with a status: `RUNNING`, `WAITING_FOR_APPROVAL`, `COMPLETED`, `FAILED`, or `CANCELLED`. The last three are terminal. A terminal run carries a reason such as `goal_completed`, `limit_steps`, `policy_abort`, `model_unavailable`, `operator_cancelled`, `approval_expired`, `reconcile_conflict`, or `internal_error`, and a result when it completed. Runs also accumulate totals: steps, model calls, tokens, cost, and active time.
+
+A run is created already `RUNNING`; there is no separate created state. A run interrupted by a crash also stays `RUNNING` until `Resume` finds it by its lease. `INTERRUPTED` remains a defined status that `Resume` and `Cancel` accept, but the runtime does not write it.
 
 ## Step
 
@@ -30,7 +32,7 @@ Code that sees every validated tool request together with a read-only view of th
 
 ## Approval
 
-A durable pause. The policy's `require_approval` answer stores a kind, a capability, a presentation for the human, and the exact request, hashed together. A human approves or rejects it out of band; the runtime resumes by re-evaluating policy and executing only the recorded request.
+A durable pause. The policy's `require_approval` answer stores a kind, a capability, a presentation for the human, and the exact request, hashed together. A human approves or rejects it out of band; the runtime resumes by re-checking the request against the tool's schema, re-evaluating policy, and executing only the recorded request. The runtime raises one approval of its own: `interrupted_side_effect`, when a crash left a side effect's outcome unknown and the consumer has no reconciliation.
 
 ## Event
 
@@ -38,16 +40,20 @@ One row in the append-only audit log, written in the same transaction as the sta
 
 ## Limits
 
-Caps the driver enforces before each step and before each model call: steps, consecutive failures, loop repetitions, model calls, output tokens per call, total tokens, estimated cost, active time, elapsed time, and approval expiry.
+Caps the driver enforces before each step and before each model call: steps, consecutive failures, loop repetitions, model calls, output tokens per call, total tokens, estimated cost, active time, elapsed time, how long an approval may stay pending, and how long a grant may wait for resume.
 
 ## Model and ModelCaller
 
-`Model` is the interface a provider adapter implements. `ModelCaller` is the accounting wrapper the agent receives: it records every attempt, enforces the model-related limits before dispatch, and retries transient errors.
+`Model` is the interface a provider adapter implements. `ModelCaller` is the accounting wrapper the agent receives: it records every attempt, enforces the model-related limits before dispatch, and retries transient errors when the consumer configured retries.
 
 ## Reconciliation
 
-The consumer's answer when a run is found mid-step: `continue`, `completed` with a result, `waiting`, or `conflict` with a detail.
+The consumer's answer when a run is found mid-step: `continue`, `completed` with a result, `waiting` with the approval to pause on, or `conflict` with a detail. Without a reconciliation, an interrupted side effect waits for an operator. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
+
+## Lease
+
+The record, on a `RUNNING` run's row, of which driver is executing it and until when. It is taken when the run starts or resumes, renewed by a heartbeat, and released when the run pauses or finishes. A `Resume` of a run whose lease is live and held by someone else is refused with `ErrRunLeased`. See [Run Lease](Run-Lease).
 
 ## Store
 
-One SQLite file holding runs, steps, model calls, approvals, events, and a migrations table. A consumer may keep its own tables in the same file.
+One SQLite file holding runs, steps, model calls, approvals, events, and a migrations table, readable and writable by its owner only. A consumer may keep its own tables in the same file.

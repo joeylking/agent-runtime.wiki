@@ -19,13 +19,16 @@ Because the agent may correct it. The consecutive-failure limit ends the run if 
 A panic is recovered and a hang is cancelled at the tool's timeout. Both become failure observations.
 
 **Can two processes run the same run?**
-The runtime does not lock. A consumer that needs exclusivity takes an OS lock around the store; the first consumer does.
+No. Since v0.3.0 a running run is leased to the driver executing it: another process's `Resume` is refused with `ErrRunLeased` until the lease is released or expires, and a loop that loses its lease starts no further tool or model call. Status transitions are also compare-and-set, so two processes resuming one approved run execute it once. The lease does not stop a process of an older version, which ignores it. See [Run Lease](Run-Lease).
+
+**After a crash, `Resume` says the run is leased. Why?**
+The dead process's lease has not expired yet. It lasts `Config.LeaseTTL`, 30 seconds by default, and a restarted process is not recognized as the same owner, because nothing proves the old one is gone. Retry after the `ExpiresAt` the error carries, or lower `LeaseTTL` for faster recovery.
 
 **What is an ambiguous model call?**
 One that timed out or lost its connection after dispatch. The provider may have completed it, so it is counted and charged conservatively.
 
 **I approved a run and no longer want it. Now what?**
-An approval cannot be un-approved. Call `Cancel` on the run; it ends as `operator_cancelled` and the recorded request never executes.
+An approval cannot be un-approved. Call `Cancel` on the run (or `agentrt cancel`); it ends as `operator_cancelled` and the recorded request never executes. To have stale grants expire on their own, set `Limits.GrantTTL`.
 
 **Why are approvals hashed?**
 So that a modified approval row cannot be granted, and so that an approval for one request can never authorize a different one.
@@ -34,13 +37,28 @@ So that a modified approval row cannot be granted, and so that an approval for o
 Yes, through the `mcp` module, which exposes a server's tools as runtime tools. An operator classifies each one, the tool set is pinned by schema and description, and the server's own annotations are never a source of permission. See [MCP Tools](MCP-Tools).
 
 **Does the runtime retry a tool after a crash?**
-Never. It marks the step interrupted and asks the consumer's reconciliation what happened.
+Never on its own. It marks the step interrupted and asks the consumer's reconciliation what happened. Without a reconciliation, a call that was executing a tool that is not read-only pauses on an `interrupted_side_effect` approval: it runs again only if an operator approves, once, on the same step, knowing the first attempt may have taken effect. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
 
 **Why SQLite?**
-One file, transactions, no service to run, and the consumer can keep its own tables beside the runtime's.
+One file, transactions, no service to run, and the consumer can keep its own tables beside the runtime's. It is not supported on a network filesystem, whose locking SQLite cannot rely on.
+
+**Why is each step slower in v0.3?**
+Every commit is synced to disk, so a power loss cannot lose the record that a tool started. It costs about a third more per step on an SSD. See [Performance](Performance).
 
 **Is the API stable?**
-It is pre-1.0 and changes when its consumer needs it to. Changes come with tests and status rows.
+It is pre-1.0 and changes when its consumer needs it to, under a written promise: additive within a minor version; a minor bump's release notes say which symbols changed and what to do instead; nested modules version independently; the schema only migrates forward; the replay key's shape does not change. Changes come with tests and status rows, and `CHANGELOG.md` lists them. v0.3.0 was such a minor bump; see [Upgrading to v0.3](Upgrading-to-v0.3).
+
+**Why did `agentrt` refuse my database?**
+It says why in one sentence. The usual causes: the file, or a WAL file beside it, is writable by group or others (`chmod 600` it), the path is a symbolic link (name the file itself), the file holds a trigger or a view, or it was written by a different version of the runtime than this `agentrt` (use the one from the same release). It also never creates a database, so a mistyped path is an error.
+
+**Why does `agentrt approve` ask me to confirm?**
+Because approving is the one irreversible thing it does, and it should never happen by accident or by a script's default. It prints the request, then needs `y` at the prompt, `-yes`, or `-approval <id>`. The decision applies only if the stored approval is still the one it printed.
+
+**Is `-by` an identity?**
+No. It is a label recorded exactly as given. Whoever can write the database can approve; there are no users or authentication.
 
 **How do I inspect a run?**
-`cmd/agentrt`: `runs`, `show`, `events`, in aligned text or JSON. Under it, the `view` package's read models over the store's list methods, and `trace` for live events through an observer. See [The Operator Command](Operator-Command).
+`cmd/agentrt`: `runs`, `show`, `events`, in aligned text or JSON, read-only and a page at a time (`-limit`, `-offset`). Under it, the `view` package's read models over the store's bounded page reads, and `trace` for live events through an observer. See [The Operator Command](Operator-Command).
+
+**Is it safe to point `agentrt` at a database someone sent me?**
+Safer than it was. It opens it read-only, refuses a trigger or a view, runs with SQLite's defensive mode, reads only the page it prints with every column capped, and escapes everything it prints. The database is still not a trust boundary: what is in it is what its author wrote. See [Security Model](Security-Model).

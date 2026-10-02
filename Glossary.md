@@ -4,25 +4,31 @@
 
 **Ambiguous attempt.** A model call whose outcome is unknown after dispatch; counted and charged conservatively.
 
-**Approval.** A durable, hash-bound pause awaiting a human decision.
+**Approval.** A durable, hash-bound pause awaiting a human decision. Only a step's latest approval can be a grant.
 
 **Capability.** The JSON in an approval describing exactly what would be authorized.
 
 **Decision.** The agent's output for a step: a tool call, completion, or failure.
 
-**Driver.** The object that runs the loop and exposes start, approve, reject, and resume.
+**Driver.** The object that runs the loop and exposes start, approve, reject, cancel, and resume. It holds a lease on each run it is executing.
 
 **Event.** One row of the append-only audit log.
 
+**Grant.** An approval that has been approved and not yet acted on. `Resume` executes it only if it is the step's latest approval, its hash still matches, the request still passes the tool's schema, and policy still agrees. `Limits.GrantTTL` bounds how long it may wait.
+
 **Hint mismatch.** An MCP server annotation that contradicts the operator's classification of a tool. It refuses the tool unless the rule allows the mismatch, and the load report records the override. Annotations can only contradict a classification, never relax it.
 
-**Interrupted.** A step found in flight by a process that did not start it.
+**Interrupted.** A step found in flight by a process that did not start it, or whose caller's context was cancelled while its tool ran.
+
+**Interrupted side effect.** A call that was executing a tool that is not read-only when its process stopped, so whether it took effect is unknown. Without a reconciliation, the run pauses on an approval of kind `interrupted_side_effect` (`agentrt.InterruptedSideEffect`); approving runs the same request again, once, on the same step.
+
+**Lease.** The record on a running run's row of which driver is executing it and until when: an owner (`Config.LeaseOwner` plus a random suffix) and an expiry, renewed by a heartbeat. `Resume` of a run leased live by another owner returns `ErrRunLeased`; a loop that loses its lease returns `ErrLeaseLost`.
 
 **Limit.** A cap enforced by the driver with a named terminal reason.
 
 **Loop detection.** Ending a run when the same tool call produces the same observation a set number of times in a row.
 
-**Manifest.** What an MCP server presented when an operator pinned it: each tool's name, description, and canonical input schema, with a hash of the schema and of the description.
+**Manifest.** What an MCP server presented when an operator pinned it: each tool's name, description, and canonical input schema, with a hash of the schema and of the description, and the server's annotations as received. The operator reviews it, stores it, and passes it to `Load`.
 
 **ModelCaller.** The accounting wrapper that is the agent's only handle to a model.
 
@@ -30,7 +36,9 @@
 
 **Observer.** A function that receives every event after commit.
 
-**Pin.** Recording an MCP server's tool set in a manifest the operator reviews and stores, so that a later change to a schema or a description refuses that tool rather than reaching the model.
+**Page read.** A store read for a front end that may not trust the database (`ListRunsPage`, `GetRunCapped`, `ListStepsPage`, `ListApprovalsPage`, `ListEventsPage`, `PendingApprovalIDsOf`): at most the rows asked for, every text column capped at `MaxPageText`, and a total from `COUNT`.
+
+**Pin.** Recording an MCP server's tool set in a manifest the operator reviews and stores, so that a later change to a schema or a description refuses that tool rather than reaching the model. The pin is computed from the raw bytes the server sent, with keys matched exactly, so no float64 rounding or case-insensitive match can hide a change.
 
 **Policy.** Code that answers allow, deny, abort, or require approval for each validated tool request.
 
@@ -48,6 +56,10 @@
 
 **Run.** One execution toward a goal under limits.
 
+**Sanitise.** Escaping text a model or a server chose before it reaches a terminal (`trace.Sanitize`): control characters, bidirectional overrides, invisible characters, line and paragraph separators, and the tag block become visible escapes, and piles of combining marks are cut.
+
+**Served error.** A `ServedError` from a model adapter: the provider served the request, and billed it, but the reply cannot be used. The accounting caller charges the usage it carries and does not retry.
+
 **Side-effect class.** Read-only, local mutation, remote mutation, or destructive.
 
 **Step.** One turn of the loop: decide, validate, police, execute, observe.
@@ -56,4 +68,6 @@
 
 **Terminal reason.** Why a run ended: goal completed, a limit, an abort, a rejection, a conflict, or an error.
 
-**Transient error.** A model error worth retrying.
+**Transient error.** A model error worth retrying, possibly carrying the provider's `Retry-After`.
+
+**Unusable usage.** Token counts a provider reported that cannot be charged: negative, too large to hold, not an integer, or more cached input than input. The attempt is charged the conservative estimate instead, the reply is not used, and the run fails as `model_unavailable`.
