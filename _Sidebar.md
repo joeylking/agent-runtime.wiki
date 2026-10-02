@@ -2,6 +2,7 @@
 
 **Using it**
 - [Getting Started](Getting-Started)
+- [Upgrading to v0.3](Upgrading-to-v0.3)
 - [Concepts](Concepts)
 - [Writing an Agent](Writing-an-Agent)
 - [Writing Tools](Writing-Tools)
@@ -12,21 +13,25 @@
 - [Rendering Model Context](Rendering-Model-Context)
 - [Approvals and Resume](Approvals-and-Resume)
 - [Interruption and Reconciliation](Interruption-and-Reconciliation)
+- [Run Lease](Run-Lease)
 - [Limits](Limits)
 
 **Inside it**
 - [Internals](Internals)
 - [Persistence and Inspection](Persistence-and-Inspection)
+- [Performance](Performance)
 - [The Operator Command](Operator-Command)
 - [Testing](Testing)
 
 **Deciding on it**
 - [Safety Properties](Safety-Properties)
+- [Security Model](Security-Model)
 - [Comparison with Frameworks](Comparison-with-Frameworks)
 - [Status and Roadmap](Status-and-Roadmap)
 - [Roadmap](Roadmap)
 - [Design Decisions](Design-Decisions)
 - [Contributing](Contributing)
+- [Releasing](Releasing)
 
 **Reference**
 - [FAQ](FAQ)

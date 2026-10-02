@@ -1,0 +1,82 @@
+# Releasing
+
+This page is for whoever tags a release. The procedure is in `CONTRIBUTING.md`'s "Releasing" section, which is authoritative; this page gives each step the reason it exists, because every one of them was learned from something that went wrong or nearly did.
+
+## Why releasing needs a procedure at all
+
+The core and each nested module tag independently: `v0.3.0` for the core, `mcp/v0.2.0`, `providers/ollama/v0.2.0`, `providers/anthropic/v0.2.0`, `providers/openai/v0.2.0` for the others. Each nested module's `go.mod` requires a specific core release.
+
+Day to day, nobody builds that graph. Development across modules uses a `go.work` workspace, which overrides every nested module's pinned core version with the in-tree core, because a nested module mid-development legitimately needs core symbols newer than the release it pins. That is what makes working across modules practical, and it is also why ordinary CI never builds the dependency graph a consumer actually resolves: `go.mod`'s pinned core version, not the workspace override. A nested module could be tagged pinning a core it does not compile against, and nothing would notice until a consumer ran `go get`.
+
+The release check exists to close that gap, and the order of the procedure exists so the graph is proven to build, with no workspace, before anything is tagged.
+
+## The release check
+
+`.github/workflows/release-check.yml` builds each nested module against the core version it pins, with `GOWORK=off` so nothing overrides the pin. For each module it runs:
+
+```sh
+GOWORK=off go mod verify
+GOWORK=off go mod tidy -diff
+GOWORK=off go build ./...
+GOWORK=off go vet ./...
+GOWORK=off go test -race -count=1 ./...
+GOWORK=off govulncheck ./...
+```
+
+on Go 1.26 and 1.27. It does **not** run on an ordinary push, because "needs a newer core than it pins" is the normal state of a module mid-development, not a bug. It runs:
+
+- on a push of a nested-module tag (one directory level, `mcp/v0.2.0`, or two, `providers/ollama/v0.2.0`); the filters deliberately do not match a core tag, because when the core is tagged the nested modules still pin the previous core and the check could only fail there;
+- weekly, with the examples included;
+- on demand with `workflow_dispatch`, with an `examples` input that also checks `examples/live` and `examples/mcp`, which pin the nested modules' own tags.
+
+The manual run on the commit being tagged is the gate. The tag-push run is a second look.
+
+## The procedure
+
+**1. Tag the core, only once CI is green on the exact commit being tagged.** Not a later commit, and not a commit CI has not run against. A tag names content forever (see below), so it must name content that was tested.
+
+**2. Re-pin the nested modules to the new core version.** For each of `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp`:
+
+```sh
+# Wait until the proxy serves the tag just pushed.
+until curl -sf https://proxy.golang.org/github.com/joeylking/agent-runtime/@v/vX.Y.Z.info; do sleep 5; done
+
+(cd providers/ollama && go get github.com/joeylking/agent-runtime@vX.Y.Z)
+
+# Confirm the go.sum lines go get just wrote, independently, against the checksum database.
+curl -sf https://sum.golang.org/lookup/github.com/joeylking/agent-runtime@vX.Y.Z
+```
+
+Then `go mod tidy` in each, and push the result as an ordinary commit. The proxy and the checksum database can lag a freshly pushed tag by a few minutes; that is why the loop waits, rather than racing them.
+
+**3. Wait for both CI and the release check to go green on that commit.** The release check does not trigger on an ordinary push, so run it by hand, with the examples off, because the examples cannot be re-pinned until the nested tags exist:
+
+```sh
+gh workflow run release-check.yml -f examples=false
+```
+
+This is the step that actually builds each nested module against its newly pinned core with no workspace.
+
+**4. Tag the nested modules, now that both are green, and push the tags one at a time.** GitHub creates no push event when more than three tags arrive in one push, so the release check would run for none of them. Four nested tags pushed together is exactly that case.
+
+**5. Re-pin the examples** (`examples/live`, `examples/mcp`) to the new nested-module tags, tidy, and push. Then run the release check once more with its default inputs, which include the examples.
+
+**6. Create a GitHub release for every tag**, the core's and each nested module's. The changelog's `## [Unreleased]` section becomes that release's dated section in `CHANGELOG.md`, the GitHub release body is that section's content, and `## [Unreleased]` is empty again for the next cycle.
+
+## Never bypass the checksum database
+
+When a re-pin fails because the proxy or the checksum database has not caught up, the temptation is to route around them. Do not: `GONOSUMDB`, `GOPRIVATE`, `GOFLAGS=-mod=mod`, and `GOPROXY=direct` all skip the verification that catches a tag whose content changed after the fact, or a proxy serving something other than what was pushed. None of them is needed: the modules are public, and `go get` at default settings re-pins and verifies both together. If the proxy or the checksum database has not caught up, wait.
+
+## Tags are immutable
+
+A pushed tag is never moved, force-pushed, or re-pointed at a different commit, on the core or on a nested module. A consumer's `go.sum` pins the content a tag names, and the checksum database records it; moving the tag breaks that promise silently for anyone who fetched it before, and loudly for everyone after. A mistake in a tagged commit is fixed by tagging a new patch version.
+
+v0.3.0 itself carries a failed run of the release check, because the tag filter at the time (`**/v*`) also matched a core tag, where the check could only fail. The fix was to the workflow's filters, not to the tag.
+
+## A release that adds a migration
+
+A schema migration changes what `OpenStore` writes to a database on first open, and old and new schema versions are not read together. Before such a release's database is opened by anything, stop the operator binary and every consumer process that has the database open, on every host that shares it, and restart them on the new build once the migration has run. `OpenExisting` refuses a version mismatch rather than guessing, but only after something has tried to open the file. The release notes say so in their first lines, as v0.3.0's did; see [Upgrading to v0.3](Upgrading-to-v0.3).
+
+## Next
+
+[Contributing](Contributing) is how a change gets to the point of being released. [Testing](Testing) has the commands CI runs.
