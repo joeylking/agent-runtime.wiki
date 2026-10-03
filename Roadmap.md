@@ -68,7 +68,7 @@ The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a J
 
 **Done when** Repo Steward's `bench summarize` runs on the extracted module unchanged, and Casework publishes results in the same format.
 
-**Shipped in v0.3.1** as the nested module `bench`, `bench/v0.1.0`. It reproduces repo-steward's nine result files and casework's published evaluation exactly. The done-when still needs both consumers to adopt it, with a one-time conversion of repo-steward's result files. See [Measuring Agents](Measuring-Agents).
+**Shipped in v0.3.1** as the nested module `bench`, `bench/v0.1.0`. It reproduces repo-steward's nine result files and casework's published evaluation exactly. Both consumers adopted it on 2026-10-03: repo-steward with its nine result files converted once and unchanged in every number, casework with a gate that now fails on any unsafe outcome. See [Measuring Agents](Measuring-Agents).
 
 ### 4. Test kit for consumers
 
@@ -78,7 +78,7 @@ The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a J
 
 **Done when** both consumers replace their own interruption and policy tests with the kit.
 
-**Shipped in v0.3.1** as the core package `testkit`. The examination found no reference `Agent` worth shipping yet: about ten generic lines remain in each consumer's agent, and the generic candidate is casework's raw model-turn table, which would be a store table, not an `Agent`. The done-when still needs both consumers to replace their tests with the kit. See [Testing a Consumer](Testing-a-Consumer).
+**Shipped in v0.3.1** as the core package `testkit`. The examination found no reference `Agent` worth shipping yet: about ten generic lines remain in each consumer's agent, and the generic candidate is casework's raw model-turn table, which would be a store table, not an `Agent`. The done-when still needs both consumers to replace their tests with the kit. See [Testing a Consumer](Testing-a-Consumer). Both consumers adopted it on 2026-10-03: repo-steward's policy tests became conformance tables with a Never assertion and fuzzed arguments, and casework's crash-recovery and policy contract tests run on the kit.
 
 ### 5. Event export, not a UI
 
@@ -98,7 +98,7 @@ The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a J
 
 **Done when** Repo Steward's publication approval can be granted from the reference implementation and the hash still binds.
 
-**Shipped in v0.3.1** as the core packages `approver` and `approver/webhook`, with `examples/approver`. Proven against the real repo-steward binary: a publication approval was granted through the webhook and the hash still bound on resume. The done-when still needs adoption in both consumers. See [Approval Channels](Approval-Channels).
+**Shipped in v0.3.1** as the core packages `approver` and `approver/webhook`, with `examples/approver`. Proven against the real repo-steward binary: a publication approval was granted through the webhook and the hash still bound on resume. Both consumers adopted it on 2026-10-03: repo-steward's approve, reject, and cancel print the approval and decide through the approver, and casework's server decides through it with the hash the browser was shown. See [Approval Channels](Approval-Channels).
 
 ### 7. Publish the ideas
 

@@ -161,7 +161,7 @@ The roadmap asked this item to examine the generic parts of both consumers' mode
 
 ## Adoption
 
-The roadmap's done-when is that both consumers replace their own interruption and policy tests with the kit. Scratch tests show it can. Neither consumer has done so yet. See [Status and Roadmap](Status-and-Roadmap).
+The roadmap's done-when is that both consumers replace their own interruption and policy tests with the kit. Both did on 2026-10-03: repo-steward's policy tests are conformance tables with a `Never` assertion and `Fuzz.Check` over its tools, and casework's crash-recovery and policy contract tests run on `Run`, `CheckPolicy`, `Never`, and `Fuzz.Check`, with every old assertion kept. See [Status and Roadmap](Status-and-Roadmap).
 
 ## Next
 

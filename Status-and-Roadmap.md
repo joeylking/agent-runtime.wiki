@@ -71,7 +71,7 @@ The API is pre-1.0 and changes when its consumer needs it to.
 ## Not yet implemented
 
 - A blob table for large tool outputs; observations are stored inline.
-- Adoption of the evaluation vocabulary, the test kit, and the approval channel by repo-steward and casework: [roadmap](Roadmap) items 3, 4, and 6 are built and shipped, and their done-whens wait on both consumers.
+- Roadmap items 3, 4, and 6 were adopted by both consumers on 2026-10-03, which met their done-whens; item 7, the write-ups, is the only open roadmap item.
 
 ## Not planned
 

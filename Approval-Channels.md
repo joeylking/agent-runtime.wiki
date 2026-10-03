@@ -144,7 +144,7 @@ In a deployment the handler runs where it can open the database (`approver.Open`
 
 ## What adoption looks like
 
-The repository states the status plainly: the packages are built and tested, and neither consumer has adopted the channel. The roadmap's done-when for this item is that repo-steward's publication approval can be granted from the reference implementation and the hash still binds. That was proven against the real repo-steward binary in a scratch end-to-end run on 2026-10-02: a publication approval was granted through the webhook and the hash still bound on resume (`TestHandler_GrantThenResumeBindsTheHash` covers the same in the package). What remains is adoption in both consumers, which has not happened. The resume stays where it already is, in the consumer's own process, because the channel does not do it.
+Both consumers adopted the channel on 2026-10-03: repo-steward's approve, reject, and cancel commands decide through `approver.Open` and print the approval with `webhook.Text` first, and casework's server decides through `approver.New` with the hash its browser client was shown. Neither mounts the webhook itself. The roadmap's done-when for this item is that repo-steward's publication approval can be granted from the reference implementation and the hash still binds. That was proven against the real repo-steward binary in a scratch end-to-end run on 2026-10-02: a publication approval was granted through the webhook and the hash still bound on resume (`TestHandler_GrantThenResumeBindsTheHash` covers the same in the package). What remains is adoption in both consumers, which has not happened. The resume stays where it already is, in the consumer's own process, because the channel does not do it.
 
 ## Next
 
