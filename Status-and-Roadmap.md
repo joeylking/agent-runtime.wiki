@@ -2,6 +2,10 @@
 
 This page is what is released, newest first. The forward plan has its own page: [Roadmap](Roadmap), which mirrors `docs/roadmap.md` and its eight items. Items 1, 2, and 8 shipped earlier. Items 3 to 6 shipped together in v0.3.1; item 5 meets its done-when, and items 3, 4, and 6 wait on adoption in both consumers. Item 7 is ongoing.
 
+## Released: v0.3.2, with bench/v0.1.1
+
+Published 2026-10-03, both additive patches found while repo-steward and casework adopted v0.3.1. Added: `approver.RunReader`, implemented by `approver.Local`, so a channel can show the run it is about to cancel without opening the store; `testkit.StandIn`, a tool of a class none of a consumer's tools has, for `Never`. Fixed: bench's means-across-repetitions table shows mixed reached states the way it shows mixed outcomes, pinned by a golden test; doc comments on `approver.Decision`, `approver.Open`, `approver.Local.Now`, `bench.File.Commit`, `export.Follower.Follow`, and `testkit.Result.Resumes` now say what the code does. `export/otel` v0.1.0 and the v0.2.0 modules are unaffected. See the [Essays](Essays) published the same day.
+
 ## Released: v0.3.1, with bench/v0.1.0 and export/otel/v0.1.0
 
 The current release, published 2026-10-02: core v0.3.1, with two new nested modules, `bench` and `export/otel`, each at v0.1.0. `mcp` and the three provider modules stay at v0.2.0, which pins v0.3.0 and is unaffected. The release is additive: nothing a v0.3.0 consumer calls changes, and no migration or operator step is needed. Roadmap items 3 to 6 shipped here, and both consumers adopted them on 2026-10-03.
