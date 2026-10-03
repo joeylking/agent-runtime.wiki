@@ -41,6 +41,10 @@ When the call returns. A call that left the run paused or finished released it i
 
 An operator's `Cancel` needs no lease. It is the operator's authority, it releases the lease along with the run, and a live loop stops at its next write.
 
+## Reading a lease
+
+`Store.Lease(ctx, runID)` returns the stored lease without taking or changing it: the owner string as stored, which is `Config.LeaseOwner`, a `/`, and the driver's random suffix, and the expiry by that driver's wall clock. A run nobody holds, because it is paused, finished, or was released by the call that executed it, has an empty owner and a zero time. A lease whose time has passed is stale, not released: `Resume` takes such a run over. An unknown run is `ErrNotFound`. It is for a tool that sits beside a consumer and wants to know who is running what, and [`testkit`](Testing-a-Consumer) uses it to assert that no run is left leased after a crash and resume. It was added in v0.3.1 and writes nothing.
+
 ## `LeaseTTL`
 
 `Config.LeaseTTL` is how long a lease lasts without renewal. Zero means `DefaultLeaseTTL`, 30 seconds. It is the time a crashed process blocks `Resume` of its run, so it is the knob for how fast recovery is:

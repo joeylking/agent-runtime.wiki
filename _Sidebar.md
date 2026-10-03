@@ -15,12 +15,16 @@
 - [Interruption and Reconciliation](Interruption-and-Reconciliation)
 - [Run Lease](Run-Lease)
 - [Limits](Limits)
+- [Testing a Consumer](Testing-a-Consumer)
+- [Measuring Agents](Measuring-Agents)
 
 **Inside it**
 - [Internals](Internals)
 - [Persistence and Inspection](Persistence-and-Inspection)
 - [Performance](Performance)
 - [The Operator Command](Operator-Command)
+- [Approval Channels](Approval-Channels)
+- [Exporting Events](Exporting-Events)
 - [Testing](Testing)
 
 **Deciding on it**

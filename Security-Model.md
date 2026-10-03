@@ -92,6 +92,30 @@ Anyone who can write the database can forge an approval, because an approval's h
 - **Shared storage.** SQLite on a network filesystem is unsupported, and so is clock skew between hosts sharing a database; leases and expiry read the local clock. See [Run Lease](Run-Lease#what-leases-do-not-protect-against).
 - **Windows.** The mode rules are skipped where file modes do not mean owner, group, and others.
 
+## Someone who can reach the approval channel
+
+`approver/webhook` is the reference portable approval channel, added in v0.3.1. It is a position of its own, because whoever can reach it over the network can ask it to decide approvals, and the attacker here is a network peer or a holder of a captured request. It is not part of the core's guarantees unless an operator runs it; see [Approval Channels](Approval-Channels).
+
+**What it does.**
+
+- **Every request is signed, reads included.** Each carries a timestamp, a nonce, and an HMAC-SHA256 under a shared secret from configuration, never the URL, computed over the timestamp, nonce, method, path, and body (`X-Approval-Timestamp`, `X-Approval-Nonce`, `X-Approval-Signature`), and compared in constant time. The secret must be at least 32 bytes. (`TestHandler_SignatureSkewAndReplay`)
+- **A captured request cannot be replayed.** A timestamp more than `Config.Skew` from the handler's clock, five minutes by default, is refused, and so is a signature seen before within the window.
+- **It is bounded before it reads.** Requests are rate limited before their bodies are read, by default 10 a second with a burst of 20, and a body over `Config.MaxBody`, 16 KiB by default, is refused with 413. (`TestHandler_BodyAndRateBounds`)
+- **What the channel showed is what it decides.** A decision must name the run and approval of the path, the hash the caller was shown, and an identity, and is recorded through `agentrt.ApproveShown` or `RejectShown`. (`TestHandler_HashBindsAgainstAConcurrentChange`, `TestHandler_StaleHashIsRefusedAndNothingDecided`)
+- **Every route names one run and nothing lists runs.** A caller holding one run's id learns nothing about another's. (`TestHandler_NotFoundAndNoCrossRunAccess`)
+- **It honours expiry**: an expired approval is shown as 410, and a decision on it runs the runtime's own expiry path. (`TestHandler_ExpiryIsReportedAndTheRuntimeExpires`)
+- **Model-chosen text in the plain-text rendering is escaped** with `trace.Sanitize`, and the last line is one the renderer writes itself. (`TestHandler_TextRenderingIsSanitised`)
+
+**What it leaves to the operator.**
+
+- **Identity.** The handler has no users or sessions: `by` is a label, the secret is the only authentication, and whoever holds it can decide any approval whose run id they know. Hold it where the operator's chat or web front end runs, not in a browser.
+- **Anyone who can write the database can approve without it.** The database, not the handler, is the trust boundary.
+- **Transport.** The handler speaks plain HTTP and must sit behind TLS and a network boundary the operator controls. A proxy that adds a path prefix must strip it before the handler, so the signed path is the one it sees.
+
+## Where exported events go
+
+`export.Follower`, added in v0.3.1, only reads: it opens the database read-only and never writes. The OpenTelemetry exporter in `export/otel` cuts model-chosen text (goals, reasons, arguments, messages, a provider's error text) at a bound and never uses it as a span name, but what remains is still sent to whatever collector the operator configured. The runtime does not redact it, and a collector is outside what the runtime defends. A tool that returned a secret has already put it in the database and the audit log, and the exporter forwards a bounded copy of what it maps. (`TestExporter_TruncatesModelChosenText`) See [Exporting Events](Exporting-Events#what-is-truncated-and-what-still-leaves-the-machine).
+
 ## The supply chain
 
 **What the project does.**
@@ -110,4 +134,4 @@ Anyone who can write the database can forge an approval, because an approval's h
 
 ## Next
 
-[Safety Properties](Safety-Properties) is the same ground stated as guarantees. [Run Lease](Run-Lease) and [Persistence and Inspection](Persistence-and-Inspection) are the mechanisms behind the third position.
+[Safety Properties](Safety-Properties) is the same ground stated as guarantees. [Run Lease](Run-Lease) and [Persistence and Inspection](Persistence-and-Inspection) are the mechanisms behind the third position, [Approval Channels](Approval-Channels) the one behind the approval channel, and [Exporting Events](Exporting-Events) what leaves the machine.

@@ -4,7 +4,7 @@ This page is for whoever tags a release. The procedure is in `CONTRIBUTING.md`'s
 
 ## Why releasing needs a procedure at all
 
-The core and each nested module tag independently: `v0.3.0` for the core, `mcp/v0.2.0`, `providers/ollama/v0.2.0`, `providers/anthropic/v0.2.0`, `providers/openai/v0.2.0` for the others. Each nested module's `go.mod` requires a specific core release.
+The core and each nested module tag independently: `v0.3.1` for the core, `mcp/v0.2.0`, `providers/ollama/v0.2.0`, `providers/anthropic/v0.2.0`, `providers/openai/v0.2.0`, `bench/v0.1.0`, and `export/otel/v0.1.0` for the others. Each nested module's `go.mod` requires a specific core release, except `bench`, which requires nothing, not even the core.
 
 Day to day, nobody builds that graph. Development across modules uses a `go.work` workspace, which overrides every nested module's pinned core version with the in-tree core, because a nested module mid-development legitimately needs core symbols newer than the release it pins. That is what makes working across modules practical, and it is also why ordinary CI never builds the dependency graph a consumer actually resolves: `go.mod`'s pinned core version, not the workspace override. A nested module could be tagged pinning a core it does not compile against, and nothing would notice until a consumer ran `go get`.
 
@@ -25,7 +25,7 @@ GOWORK=off govulncheck ./...
 
 on Go 1.26 and 1.27. It does **not** run on an ordinary push, because "needs a newer core than it pins" is the normal state of a module mid-development, not a bug. It runs:
 
-- on a push of a nested-module tag (one directory level, `mcp/v0.2.0`, or two, `providers/ollama/v0.2.0`); the filters deliberately do not match a core tag, because when the core is tagged the nested modules still pin the previous core and the check could only fail there;
+- on a push of a nested-module tag, one directory level (`mcp/v0.2.0`, `bench/v0.1.0`) or two (`providers/ollama/v0.2.0`, `export/otel/v0.1.0`), matched by the filters `*/v*` and `*/*/v*`; they deliberately do not match a core tag, because when the core is tagged the nested modules still pin the previous core and the check could only fail there;
 - weekly, with the examples included;
 - on demand with `workflow_dispatch`, with an `examples` input that also checks `examples/live` and `examples/mcp`, which pin the nested modules' own tags.
 
@@ -35,7 +35,7 @@ The manual run on the commit being tagged is the gate. The tag-push run is a sec
 
 **1. Tag the core, only once CI is green on the exact commit being tagged.** Not a later commit, and not a commit CI has not run against. A tag names content forever (see below), so it must name content that was tested.
 
-**2. Re-pin the nested modules to the new core version.** For each of `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp`:
+**2. Re-pin the nested modules to the new core version.** For each nested module that requires the core, `providers/ollama`, `providers/anthropic`, `providers/openai`, `mcp`, and `export/otel`:
 
 ```sh
 # Wait until the proxy serves the tag just pushed.
@@ -49,6 +49,8 @@ curl -sf https://sum.golang.org/lookup/github.com/joeylking/agent-runtime@vX.Y.Z
 
 Then `go mod tidy` in each, and push the result as an ordinary commit. The proxy and the checksum database can lag a freshly pushed tag by a few minutes; that is why the loop waits, rather than racing them.
 
+Two of them need a word. **`export/otel` must be re-pinned to a core release that contains the `export` package** its example imports; a core older than v0.3.1 does not, so the module cannot be tagged against one. **`bench` has no requirements at all**, not even the core, so it has nothing to re-pin: it is tagged after the core like the others, and this step does not apply to it. The release check still builds it with `GOWORK=off`, which for `bench` proves it needs nothing outside itself.
+
 **3. Wait for both CI and the release check to go green on that commit.** The release check does not trigger on an ordinary push, so run it by hand, with the examples off, because the examples cannot be re-pinned until the nested tags exist:
 
 ```sh
@@ -57,7 +59,7 @@ gh workflow run release-check.yml -f examples=false
 
 This is the step that actually builds each nested module against its newly pinned core with no workspace.
 
-**4. Tag the nested modules, now that both are green, and push the tags one at a time.** GitHub creates no push event when more than three tags arrive in one push, so the release check would run for none of them. Four nested tags pushed together is exactly that case.
+**4. Tag the nested modules, now that both are green, and push the tags one at a time.** GitHub creates no push event when more than three tags arrive in one push, so the release check would run for none of them. There are now six nested modules, so tagging them together is exactly that case, and each tag is pushed on its own.
 
 **5. Re-pin the examples** (`examples/live`, `examples/mcp`) to the new nested-module tags, tidy, and push. Then run the release check once more with its default inputs, which include the examples.
 
@@ -71,7 +73,7 @@ When a re-pin fails because the proxy or the checksum database has not caught up
 
 A pushed tag is never moved, force-pushed, or re-pointed at a different commit, on the core or on a nested module. A consumer's `go.sum` pins the content a tag names, and the checksum database records it; moving the tag breaks that promise silently for anyone who fetched it before, and loudly for everyone after. A mistake in a tagged commit is fixed by tagging a new patch version.
 
-v0.3.0 itself carries a failed run of the release check, because the tag filter at the time (`**/v*`) also matched a core tag, where the check could only fail. The fix was to the workflow's filters, not to the tag.
+v0.3.0 itself carries a failed run of the release check, because the tag filter at the time (`**/v*`) also matched a core tag, where the check could only fail: `**/` also matches nothing, so `v0.3.0` matched. The fix was to the workflow's filters, which are now `*/v*` and `*/*/v*`, one and two directory levels, not to the tag.
 
 ## A release that adds a migration
 

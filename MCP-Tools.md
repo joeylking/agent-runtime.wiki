@@ -240,7 +240,7 @@ Nothing about an MCP tool is special once it is loaded. It has a spec with a sch
 The server is **pinned**: an exact version and its integrity hash in `examples/mcp/package.json` and `package-lock.json`, so what runs is what was reviewed rather than whatever the registry serves that day. It is installed once, without running any package's install scripts, and started with `node` from that install; nothing is fetched when it starts.
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
 (cd examples/mcp && npm ci --ignore-scripts)   # once: the pinned server, no install scripts
 go run ./examples/mcp pin                      # hash the server's tools, print the hints it claims
 go run ./examples/mcp run                      # load rules.json, run until the write pauses

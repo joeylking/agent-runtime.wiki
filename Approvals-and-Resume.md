@@ -32,6 +32,25 @@ The package-level `Approve`, `Reject`, `ApproveShown`, `RejectShown`, and `Cance
 
 `decided_by` is a string the caller supplies, recorded exactly as given and never verified.
 
+## Deciding without a driver, on a chosen clock
+
+Since v0.3.1 the same driverless decisions are also methods on `agentrt.Operator`:
+
+```go
+op := agentrt.Operator{Store: store, Observer: observer, Now: clock}
+err := op.ApproveShown(ctx, runID, a.ID, a.Hash, "reviewer", "note")
+```
+
+`Operator` has `Approve`, `Reject`, `ApproveShown`, `RejectShown`, and `Cancel`, each the package-level function of the same name stamping decisions and judging expiry by `Now`. The zero `Now` is the wall clock, so `Operator{Store: s, Observer: o}.Approve` is `Approve(ctx, s, o, ...)`, and the package-level functions are unchanged. A channel's tests set `Now` to put an approval before or past its expiry. The portable approval channel is built on it: `approver.Local` decides through an `Operator`, and [Approval Channels](Approval-Channels) is the page for deciding from a chat bot or a browser.
+
+## Expiry and the operator clock
+
+A decision on an approval whose `ApprovalTTL` has passed by the deciding clock expires it and cancels the run as `approval_expired`, and an approval that was expired before is refused the same way. Since v0.3.1 that error is `ErrApprovalExpired`, which matches `ErrNotPending` under `errors.Is`, as an expired approval has always returned, and keeps its message, which names the approval and, for one the decision expired, the expiry time. A caller that only checks `ErrNotPending` is unchanged; one that wants to say "expired" rather than "already decided" matches `ErrApprovalExpired` first. `approver.ErrExpired` wraps it for a channel's own callers.
+
+## The reason, for showing
+
+An approval row has no reason of its own. The reason a policy gave for asking is in the `approval.requested` event that paused the run, and `Store.ApprovalReason(ctx, runID, approvalID)` returns it, capped at `MaxPageText`, so a channel can show why the policy asked. It is the pausing decision's reason even after a resume-time decision has replaced the step's recorded policy, which holds the decision at resume once an approval is granted and resumed. `ErrNotFound` when the run has no such approval; empty when the approval has no `approval.requested` event. The reason may carry text the model chose.
+
 ## Cancelling
 
 A decided approval cannot be decided again. A run that was approved but never resumed, or that the operator no longer wants for any reason, is closed with `Cancel`, which ends any non-terminal run as `operator_cancelled`, fails the in-flight step with an observation naming the cancellation, and leaves approvals as they are. This came from the first real publication run, where a resume failed after approval and nothing could close the run.
@@ -88,4 +107,4 @@ The presentation JSON is for the human. It should contain exactly what a reviewe
 
 ## Next
 
-[Writing a Policy](Writing-a-Policy) is where approvals are asked for. [The Operator Command](Operator-Command) is where they are decided.
+[Writing a Policy](Writing-a-Policy) is where approvals are asked for. [The Operator Command](Operator-Command) is where they are decided at a terminal, and [Approval Channels](Approval-Channels) is where they are decided from anywhere else.

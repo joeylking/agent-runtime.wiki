@@ -69,6 +69,17 @@ The view lets a policy make stateful decisions without state of its own: count v
 
 A policy is a pure function of the request and the view. Construct a `RunView` with the steps and approvals you need and assert the decision. No model, no driver, no store.
 
+Since v0.3.1 the `testkit` package does the table for you, and does it through the runtime's own validation first:
+
+```go
+testkit.CheckPolicy(t, policy, tools, []testkit.PolicyCase{
+    {Name: "send asks", Tool: "send", Args: `{"to":"ops"}`, Want: agentrt.RequireApproval, Kind: "remote_mutation"},
+    {Name: "no recipient", Tool: "send", Args: `{}`, Want: testkit.Refused},
+})
+```
+
+Each case is decided with `agentrt.CompileTool` and `ToolSchema.Check`, the same acceptance the driver applies, so a case whose arguments the schema refuses is `Refused` and never reaches your policy, as it would not in a run. Disagreements print as one table. `testkit.Never(t, policy, tools, class, outcome, fuzz, views...)` holds an outcome off a whole side-effect class over generated arguments: "a destructive tool is never allowed", checked over requests nobody wrote by hand. To check a case yourself, `agentrt.CheckArgs(spec, args)` gives the driver's acceptance and refusal text. See [Testing a Consumer](Testing-a-Consumer).
+
 ## MCP servers
 
 A tool loaded from an MCP server reaches the policy like any other, under its prefixed name, with the schema the operator restricted. The operator's side-effect class is what the policy switches on, and no server chooses its own. See [MCP Tools](MCP-Tools).

@@ -1,10 +1,24 @@
 # Status and Roadmap
 
-This page is what is released, newest first. The forward plan has its own page: [Roadmap](Roadmap), which mirrors `docs/roadmap.md` and its eight items. Items 1, 2, and 8 have shipped; items 3 to 6 are not started; item 7 is ongoing.
+This page is what is released, newest first. The forward plan has its own page: [Roadmap](Roadmap), which mirrors `docs/roadmap.md` and its eight items. Items 1, 2, and 8 shipped earlier. Items 3 to 6 shipped together in v0.3.1; item 5 meets its done-when, and items 3, 4, and 6 wait on adoption in both consumers. Item 7 is ongoing.
+
+## Released: v0.3.1, with bench/v0.1.0 and export/otel/v0.1.0
+
+The current release, published 2026-10-02: core v0.3.1, with two new nested modules, `bench` and `export/otel`, each at v0.1.0. `mcp` and the three provider modules stay at v0.2.0, which pins v0.3.0 and is unaffected. The release is additive: nothing a v0.3.0 consumer calls changes, and no migration or operator step is needed. Roadmap items 3 to 6 are built and shipped, and neither consumer has adopted them yet.
+
+- **Scoring an agent that acts: the `bench` module** (item 3). A consumer declares a closed set of outcomes, each classed success, safe non-success, or unsafe, and scores every trial into exactly one. Every count carries its denominator, an excluded trial is in none, one unsafe outcome disqualifies a mode, and `Compare` refuses results from different commits unless the caller allows it, which the output then says. The result file refuses anything that does not follow from its trials and encodes byte for byte. It reproduces repo-steward's nine result files and casework's published evaluation exactly. It has no dependencies, so it requires no core version. See [Measuring Agents](Measuring-Agents).
+- **Testing a consumer without a model: the `testkit` package** (item 4). `testkit.Run` crashes the loop at a chosen point, resumes it in a fresh driver after the lease expires, and asserts the interruption contract. It also provides a policy conformance table (`CheckPolicy`, `Never`), schema fuzzing of tool arguments, and a render equivalence check. See [Testing a Consumer](Testing-a-Consumer).
+- **Watching runs in a tool you already have: the `export` package and the `export/otel` module** (item 5). `export.Follower` delivers a database's events in commit order from a cursor, read-only and from a separate process, with a JSON Lines sink. `export/otel` turns them into OpenTelemetry spans with ids derived from the run's own, and `export/otel/example` sends a database's runs to the collector the `OTEL_*` environment names. Checked against a stock collector on 2026-10-02. See [Exporting Events](Exporting-Events).
+- **Approving from a chat bot or a browser: the `approver` and `approver/webhook` packages** (item 6). `approver.Approver` shows an approval, approves, rejects, or cancels the run, and `approver/webhook` serves it over HTTP behind an HMAC signature, a timestamp window, replay refusal, a rate limit, and a body bound. `examples/approver` runs the whole exchange with no model and no network beyond loopback. repo-steward's publication approval was granted through it and the hash still bound on resume. See [Approval Channels](Approval-Channels).
+- **Core additions the new packages are built on, all additive.** `Store.Lease`, `Store.ListEventsAfter`, `Store.ApprovalReason`, `ErrApprovalExpired`, the `Operator` type, and `CompileTool`, `ToolSchema.Check`, and `CheckArgs`. See [Persistence and Inspection](Persistence-and-Inspection), [Approvals and Resume](Approvals-and-Resume), and [Writing Tools](Writing-Tools).
+- **Fixes.** `approve </dev/null` now refuses at exit 2 instead of prompting and declining at exit 1, and reaching the end of input at a real terminal refuses the same way. `cancel` on a finished run names the run's status instead of reporting an approval already decided, because `view` now matches the core's sentinel errors with `errors.Is` instead of searching their messages. `show`'s nested JSON indents consistently, and `agentrt`'s usage text lists `-limit` and `-offset`. See [The Operator Command](Operator-Command).
+- **Documentation corrections.** The README and changelog now name the third case where v0.3.0 changed what `render` produces: the recent-results window counts rendered steps, so a run with a step interrupted while deciding inside the window renders differently. The provider package docs and a `docs/status.md` row now say 408, 409, and 425 are transient along with 429 and 5xx, as the code has since v0.3.0.
+
+`docs/status.md` lists every capability with the test that verifies it, under "Item 3" to "Item 6" and "Core additions for items 3 to 6".
 
 ## Released: v0.3.0, with the nested modules at v0.2.0
 
-The current release, published 2026-10-01: core v0.3.0, with `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` at v0.2.0, each requiring core v0.3.0. No roadmap item moved; this release is an audit and a four-position security review of v0.2.1, and several of its changes are ones a consumer or an operator meets on the first run. **Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 opens an existing database.**
+The release before v0.3.1, published 2026-10-01: core v0.3.0, with `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` at v0.2.0, each requiring core v0.3.0. No roadmap item moved; this release is an audit and a four-position security review of v0.2.1, and several of its changes are ones a consumer or an operator meets on the first run. **Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 opens an existing database.**
 
 - **Integrity, from the audit.** Run and step transitions are compare-and-set, so two resumers execute an approved request once and a cancel is never overwritten; a step and the run it ends commit together, as do a resume and the tool start it approved; only a step's latest approval can be a grant; an approved request is checked against the tool's current schema on resume; nothing stored or hashed is replaced by a stand-in; a row that will not decode no longer wedges its run; migrations run in one immediate transaction; lists follow insertion order.
 - **The [run lease](Run-Lease)**, migration 5. A running run belongs to the driver executing it; another process's `Resume` gets `ErrRunLeased`; a loop that loses its lease starts nothing more. ADR 5.
@@ -57,8 +71,7 @@ The API is pre-1.0 and changes when its consumer needs it to.
 ## Not yet implemented
 
 - A blob table for large tool outputs; observations are stored inline.
-- An OpenTelemetry exporter for the event log; it is [roadmap](Roadmap) item 5.
-- An evaluation vocabulary, a consumer test kit, and a portable approval channel; items 3, 4, and 6.
+- Adoption of the evaluation vocabulary, the test kit, and the approval channel by repo-steward and casework: [roadmap](Roadmap) items 3, 4, and 6 are built and shipped, and their done-whens wait on both consumers.
 
 ## Not planned
 

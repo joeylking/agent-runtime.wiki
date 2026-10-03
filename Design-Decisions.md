@@ -1,6 +1,6 @@
 # Design Decisions
 
-The repository keeps short decision records under `docs/decisions`, six of them as of v0.3.0. This page gives each the space to say what it rules out and what it cost.
+The repository keeps short decision records under `docs/decisions`, six of them, the same six since v0.3.0: v0.3.1 added no decision record. This page gives each the space to say what it rules out and what it cost.
 
 ## 1. A small custom runtime rather than an agent framework
 

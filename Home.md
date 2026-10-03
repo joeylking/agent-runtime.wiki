@@ -6,18 +6,20 @@ The model loop itself is not the point; any SDK provides one in fifty lines. Thi
 
 ## Current release
 
-**v0.3.0** of the core, with `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` at **v0.2.0**, each requiring core v0.3.0. It followed an audit and a security review of v0.2.1: a run is now [leased](Run-Lease) to the process executing it, the database is owner-only, an interrupted side effect waits for an operator, the operator's decision is bound to the approval they were shown, and the adapters refuse redirects and keys over plain http. Coming from v0.2, read [Upgrading to v0.3](Upgrading-to-v0.3) before anything opens your database.
+**v0.3.1** of the core, published 2026-10-02, with two new nested modules, `bench` and `export/otel`, each at **v0.1.0**, and `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` still at **v0.2.0**, which require core v0.3.0 and are unaffected. The release is additive: nothing a v0.3.0 consumer calls changes, and no migration or operator step is needed. It adds four things around the loop, each with its own page: [measuring an agent](Measuring-Agents), [testing a consumer without a model](Testing-a-Consumer), [exporting events](Exporting-Events) to a tracing tool, and [approval channels](Approval-Channels) for deciding from chat or a browser.
+
+v0.3.0, the release before it, followed an audit and a security review of v0.2.1: a run is now [leased](Run-Lease) to the process executing it, the database is owner-only, an interrupted side effect waits for an operator, the operator's decision is bound to the approval they were shown, and the adapters refuse redirects and keys over plain http. Coming from v0.2, read [Upgrading to v0.3](Upgrading-to-v0.3) before anything opens your database; v0.3.1 adds no step to it.
 
 ## Start where you are
 
 | If you are... | Read |
 |---|---|
-| Evaluating whether to build on it | [Getting Started](Getting-Started), [Safety Properties](Safety-Properties), [Security Model](Security-Model), [Comparison with Frameworks](Comparison-with-Frameworks), [Status and Roadmap](Status-and-Roadmap), [Roadmap](Roadmap) |
+| Evaluating whether to build on it | [Getting Started](Getting-Started), [Measuring Agents](Measuring-Agents), [Safety Properties](Safety-Properties), [Security Model](Security-Model), [Comparison with Frameworks](Comparison-with-Frameworks), [Status and Roadmap](Status-and-Roadmap), [Roadmap](Roadmap) |
 | Upgrading from v0.2 | [Upgrading to v0.3](Upgrading-to-v0.3) |
-| Building an agent on it | [Concepts](Concepts), [Writing an Agent](Writing-an-Agent), [Writing Tools](Writing-Tools), [Writing a Policy](Writing-a-Policy), [Models and Replay](Models-and-Replay), [Approvals and Resume](Approvals-and-Resume), [Interruption and Reconciliation](Interruption-and-Reconciliation), [Run Lease](Run-Lease), [Limits](Limits) |
+| Building an agent on it | [Concepts](Concepts), [Writing an Agent](Writing-an-Agent), [Writing Tools](Writing-Tools), [Writing a Policy](Writing-a-Policy), [Models and Replay](Models-and-Replay), [Approvals and Resume](Approvals-and-Resume), [Interruption and Reconciliation](Interruption-and-Reconciliation), [Run Lease](Run-Lease), [Limits](Limits), [Testing a Consumer](Testing-a-Consumer), [Measuring Agents](Measuring-Agents) |
 | Connecting a model or an MCP server | [Provider Adapters](Provider-Adapters), [Rendering Model Context](Rendering-Model-Context), [MCP Tools](MCP-Tools) |
 | Working on the runtime itself | [Internals](Internals), [Persistence and Inspection](Persistence-and-Inspection), [Performance](Performance), [Testing](Testing), [Contributing](Contributing), [Releasing](Releasing) |
-| Responsible for operating an agent built on it | [The Operator Command](Operator-Command), [Security Model](Security-Model), [Safety Properties](Safety-Properties), [Persistence and Inspection](Persistence-and-Inspection), [Run Lease](Run-Lease), [Limits](Limits) |
+| Responsible for operating an agent built on it | [The Operator Command](Operator-Command), [Approval Channels](Approval-Channels), [Exporting Events](Exporting-Events), [Security Model](Security-Model), [Safety Properties](Safety-Properties), [Persistence and Inspection](Persistence-and-Inspection), [Run Lease](Run-Lease), [Limits](Limits) |
 | Curious why it is built this way | [Design Decisions](Design-Decisions), [FAQ](FAQ), [Glossary](Glossary) |
 
 ## The loop in one picture
@@ -39,7 +41,7 @@ Start(goal, limits)
 
 | Import path | What it is |
 |---|---|
-| `github.com/joeylking/agent-runtime` | the core, v0.3.0: the loop, the store, approvals, leases, limits, the model interface. Two dependencies, a JSON Schema validator and SQLite |
+| `github.com/joeylking/agent-runtime` | the core, v0.3.1: the loop, the store, approvals, leases, limits, the model interface. Two dependencies, a JSON Schema validator and SQLite |
 | `.../replay` | scripted, recording, and replaying models, so tests never call a provider |
 | `.../scripted` | the scripted agent |
 | `.../providers` | the dependency-free helpers a provider adapter shares: error classification with `Retry-After`, an HTTP client that follows no redirect, bounded body reads, the endpoint and usage checks, price lookup, dollar parsing |
@@ -47,12 +49,18 @@ Start(goal, limits)
 | `.../trace` | aligned and JSON Lines event observers, and `Sanitize` for text bound for a terminal |
 | `.../view` | run, step, and approval read models for an operator surface, read in bounded pages |
 | `.../cmd/agentrt` | the operator command over a runs database |
+| `.../testkit` | what a consumer's tests use without a model: a crash and resume harness, a policy conformance table, schema fuzzing of tool arguments, and a render equivalence check. See [Testing a Consumer](Testing-a-Consumer) |
+| `.../export` | a read-only follower of the events table that hands each event, in commit order and from a cursor, to a sink, with a JSON Lines sink. See [Exporting Events](Exporting-Events) |
+| `.../approver` | the interface an operator surface decides approvals through, bound to the hash it showed, and its store-backed implementation. See [Approval Channels](Approval-Channels) |
+| `.../approver/webhook` | the reference signed HTTP approval channel over `approver` |
 | `.../providers/ollama` | a local Ollama server. Nested module at v0.2.0, standard library only |
 | `.../providers/openai` | any OpenAI-compatible endpoint. Nested module at v0.2.0, standard library only |
 | `.../providers/anthropic` | the Claude Messages API through the official SDK. Nested module at v0.2.0 |
 | `.../mcp` | an MCP server's tools as runtime tools. Nested module at v0.2.0 |
+| `.../bench` | the outcome vocabulary, result file, summarizer, and comparison for scoring an agent that acts. Nested module at v0.1.0, no dependencies at all. See [Measuring Agents](Measuring-Agents) |
+| `.../export/otel` | an exporter that turns the events `export` delivers into OpenTelemetry spans, and the provider an `OTEL_*` environment configures. Nested module at v0.1.0, requiring core v0.3.1 |
 
-The packages inside the core module add no dependency beyond the two the core already has. Each nested module has its own `go.mod` and its own directory-prefixed tag (`mcp/v0.2.0`, `providers/ollama/v0.2.0`), so a provider SDK never reaches the core and a consumer imports only what it uses. Every module requires Go 1.26 or later. See [Provider Adapters](Provider-Adapters), [MCP Tools](MCP-Tools), and [Releasing](Releasing).
+The packages inside the core module add no dependency beyond the two the core already has, `testkit`, `export`, `approver`, and `approver/webhook` among them. Each nested module has its own `go.mod` and its own directory-prefixed tag (`mcp/v0.2.0`, `providers/ollama/v0.2.0`, `bench/v0.1.0`, `export/otel/v0.1.0`), so a provider SDK or OpenTelemetry never reaches the core and a consumer imports only what it uses. Every module requires Go 1.26 or later. See [Provider Adapters](Provider-Adapters), [MCP Tools](MCP-Tools), [Exporting Events](Exporting-Events), and [Releasing](Releasing).
 
 ## Where the source of truth lives
 

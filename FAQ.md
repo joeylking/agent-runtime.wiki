@@ -60,5 +60,17 @@ No. It is a label recorded exactly as given. Whoever can write the database can 
 **How do I inspect a run?**
 `cmd/agentrt`: `runs`, `show`, `events`, in aligned text or JSON, read-only and a page at a time (`-limit`, `-offset`). Under it, the `view` package's read models over the store's bounded page reads, and `trace` for live events through an observer. See [The Operator Command](Operator-Command).
 
+**How do I measure my agent?**
+With the `bench` module: declare the outcomes your agent can end in, each classed success, safe non-success, or unsafe, score every trial into exactly one, and write a result file. Every count is reported with its denominator, one unsafe outcome disqualifies the mode, and `Compare` refuses results from different commits unless you say otherwise. The scenarios and the judging stay yours. See [Measuring Agents](Measuring-Agents).
+
+**How do I prove my consumer survives a crash?**
+With `testkit.Run`: give it your tools, policy, and a scripted agent, and a `Crash` at a point such as `AfterToolEffect`. It parks the loop there, closes the store the way a dead process would leave it, resumes in a fresh driver after the lease expires, and asserts that nothing re-executed on its own, an approved request executed at most once, and no step or lease was left in flight. It cannot crash inside one transaction, between a tool's own journal writes, or during a model dispatch. See [Testing a Consumer](Testing-a-Consumer).
+
+**How do I see runs in my tracing tool?**
+Run `export/otel/example` beside the consumer, pointed at its database and at your collector through the standard `OTEL_*` environment. It follows the events table read-only from a separate process and sends a trace per run, with spans for the run, its steps, each model attempt, and each approval wait, and nothing in the consumer changes. What it sends is bounded, not redacted: see [Exporting Events](Exporting-Events).
+
+**How do I approve from chat?**
+Serve `approver/webhook` over the database and have your bot call it. The bot lists a run's pending approvals, shows one (as JSON or as sanitised text), and posts a decision carrying the hash it showed, signed with a shared secret; a decision on an approval that has since changed is refused. The handler does not resume the run: your consumer's own process does, as it does after any approval. It has no users, only the secret, and speaks plain HTTP, so it belongs behind TLS and a network boundary you control. See [Approval Channels](Approval-Channels).
+
 **Is it safe to point `agentrt` at a database someone sent me?**
 Safer than it was. It opens it read-only, refuses a trigger or a view, runs with SQLite's defensive mode, reads only the page it prints with every column capped, and escapes everything it prints. The database is still not a trust boundary: what is in it is what its author wrote. See [Security Model](Security-Model).

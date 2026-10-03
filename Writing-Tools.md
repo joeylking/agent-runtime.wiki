@@ -46,6 +46,20 @@ The depth bound applies to the schema too, because the schema is part of every a
 
 **Register conditionally rather than changing shapes.** If a tool is only sometimes available, add or omit it; do not change its description or schema between runs.
 
+## Validating arguments in a test
+
+A tool's schema is only as good as the arguments it was tried against, and since v0.3.1 the runtime's own acceptance of a tool call is available without a driver or a store:
+
+```go
+ts, err := agentrt.CompileTool(spec)     // the checks NewDriver makes of a spec, and its schema compiled once
+err = ts.Check(json.RawMessage(args))    // the runtime's acceptance of these arguments
+err = agentrt.CheckArgs(spec, args)      // both in one call
+```
+
+`CompileTool` checks a spec as `NewDriver` checks each tool, a name, a valid side effect, a timeout, and an input schema that compiles from itself alone, and returns it compiled; its error is the one `NewDriver` returns for the same spec. `ToolSchema.Check` applies the JSON boundary checks a decision's arguments meet (depth, UTF-8, escaped surrogates, repeated keys) and then the input schema, with empty arguments meaning `{}`, and its error text is the one the driver records in an `invalid_decision` observation for the same arguments. A `ToolSchema` is safe for concurrent use. `CheckArgs` is the two in one call, and keeps the compiled schemas of the last few specs it was given so a loop over one spec does not recompile; a caller holding many specs keeps `CompileTool`'s results. `NewDriver` and the loop go through the same code, so a test that passes here is not a test of a copy.
+
+That is the building block. [Testing a Consumer](Testing-a-Consumer) is the rest: `testkit.Fuzz` generates valid arguments and near misses from the schema and checks that valid ones reach the tool without a panic and invalid ones are refused, and `testkit.Run` crashes a run around the tool's effect to see what the runtime does about it.
+
 ## Identity
 
 `ToolCall` carries the run id and step id the driver assigned, so a tool can journal its own work against them. It is the only place a tool learns which run it serves.

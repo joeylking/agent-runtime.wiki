@@ -11,7 +11,7 @@ A change to the runtime starts with a consumer that needs it. The rule is [decis
 The core module keeps two dependencies. Anything that adds one lives in a nested module with its own `go.mod` and a directory-prefixed tag (`mcp/v0.2.0`). Nested modules pin the core to its release tag, so inside the repository the modules resolve each other through a workspace:
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
 ```
 
 `go.work` is not committed. Every module's `go` directive is the previous Go release, 1.26; CI runs each on that and the current one, 1.27. A nested module's directive can be no lower than what the core release it pins requires, which `go mod tidy` enforces, so raising the core's directive drags the nested modules up at their next re-pin. Do not raise it without a reason a consumer can read.

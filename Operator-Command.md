@@ -4,7 +4,7 @@
 
 ```sh
 go run ./cmd/agentrt -db runs.db runs
-go install github.com/joeylking/agent-runtime/cmd/agentrt@v0.3.0
+go install github.com/joeylking/agent-runtime/cmd/agentrt@v0.3.1
 ```
 
 Build it from the same release as the consumer that owns the database. It refuses a database on any other schema version and says which side is newer.
@@ -156,7 +156,7 @@ What happens, in order:
 
 1. **The approval is selected** by `view.PendingApproval`: a named one must be pending; without a name the run must have exactly one, and otherwise the error names up to 20 candidates and how many more there are.
 2. **It is printed**, as `show` prints it, in text mode.
-3. **Consent is required.** One of: `-approval <id>` (naming the approval is itself the deliberate act), `-yes`, or `y` or `yes` typed at the prompt `approve approval <id> of run <run>? [y/N]`, which appears only when stdin is a terminal and output is text. Anything else typed declines, at exit 1. With none of the three available, as in a script, the command refuses at exit 2 and tells you to pass `-approval <id>` or `-yes`. Under `-json` there is no prompt, so a decision needs `-approval` or `-yes`.
+3. **Consent is required.** One of: `-approval <id>` (naming the approval is itself the deliberate act), `-yes`, or `y` or `yes` typed at the prompt `approve approval <id> of run <run>? [y/N]`, which appears only when stdin is a terminal and output is text. Anything else typed declines, at exit 1. With none of the three available, as in a script, the command refuses at exit 2 and tells you to pass `-approval <id>` or `-yes`. Standard input counts as a terminal only when it is a character device that is not `/dev/null`, compared by identity rather than by path, so `approve </dev/null` refuses at exit 2 instead of prompting and declining; and reaching the end of input at a real terminal before anything was typed refuses the same way, rather than being recorded as a typed "n". (Both are v0.3.1 fixes; v0.3.0 prompted, read nothing, and declined at exit 1.) Under `-json` there is no prompt, so a decision needs `-approval` or `-yes`.
 4. **The decision is bound to what was shown.** The command passes the hash of the approval it read and printed to `ApproveShown` or `RejectShown`, which compare it with the stored hash inside the transaction that records the decision, with the update conditional on it. If anything changed the approval in between, a concurrent writer, a re-pause, a damaged row, the decision is refused, and the command exits 1 with `approval <id> changed after it was shown; run the command again and read it before deciding`. The hash is also recomputed from the stored fields, so a tampered row is refused.
 5. **The event is echoed** to stderr through `trace.Writer`, and the new statuses are printed:
 
@@ -215,7 +215,7 @@ The command is a thin renderer over `view`, which is where the read models live.
 
 **The exactly-one rule.** `PendingApproval(ctx, store, runID, approvalID)`: given an id it fetches that approval and requires it to be *pending*, so a decided or expired one is an error (`view.ErrNotPending`) rather than a second decision. Given no id, the run must have exactly one pending approval. None is `ErrNoPendingApproval`. More than one is `ErrAmbiguousApproval`, whose message **names the candidates**, up to 20, because choosing which of two authorizations to grant is a human's decision and not something a default should make on their behalf. That is why `-approval` exists at all: the common case needs it never, and the ambiguous case must not be guessed.
 
-A consumer building its own surface, a web view, a chat bot, a `steward runs show`, uses these types rather than reading tables, and `ApproveShown` rather than `Approve`, so every surface shows an operator the same thing and binds the decision to it.
+A consumer building its own surface, a web view, a chat bot, a `steward runs show`, uses these types rather than reading tables, and `ApproveShown` rather than `Approve`, so every surface shows an operator the same thing and binds the decision to it. Since v0.3.1 the `approver` package is the interface such a surface decides through, and `approver/webhook` is a signed HTTP channel over it; see [Approval Channels](Approval-Channels).
 
 ## The `trace` package
 

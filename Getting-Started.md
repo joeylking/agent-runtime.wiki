@@ -24,7 +24,7 @@ It writes a fresh database under your per-user cache directory (`os.UserCacheDir
 The examples are their own modules, pinned to the released nested modules, so running them from a clone needs a workspace once:
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
 ```
 
 Then:
@@ -106,13 +106,44 @@ prices := ollama.Free(model)
 
 See [Models and Replay](Models-and-Replay), [Provider Adapters](Provider-Adapters), and [Rendering Model Context](Rendering-Model-Context) for the agent that goes with it. To put an MCP server's tools behind the same controls, see [MCP Tools](MCP-Tools).
 
+## Measuring, testing, watching, and approving from elsewhere
+
+Four additions in v0.3.1 sit around the loop rather than in it. Two are nested modules, so each is its own `go get`:
+
+```sh
+go get github.com/joeylking/agent-runtime/bench
+go get github.com/joeylking/agent-runtime/export/otel
+```
+
+`bench` has no dependencies and requires no core version; `export/otel` requires core v0.3.1. The other two are packages in the core you already have. In a clone of the repository both modules resolve through the workspace above.
+
+```go
+// measuring: read result files, print the comparison, refusing mixed commits
+files, _ := bench.ReadDir("results"); out, err := bench.Compare(bench.Latest(files), bench.CompareOptions{})
+
+// testing: crash after the tool's effect, resume, and assert the contract held
+res := testkit.Run(t, testkit.Scenario{Tools: tools, Policy: policy, Agent: agent}, testkit.Crash{Step: 0, At: testkit.AfterToolEffect})
+
+// watching: follow the database from another process and send spans to the collector
+//   OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 go run ./export/otel/example -db runs.db
+
+// approving: serve the signed channel over the database; the secret is at least 32 bytes
+h, _ := webhook.New(webhook.Config{Approver: approver.New(store, nil), Secret: secret}); http.ListenAndServe(addr, h)
+```
+
+[Measuring Agents](Measuring-Agents), [Testing a Consumer](Testing-a-Consumer), [Exporting Events](Exporting-Events), and [Approval Channels](Approval-Channels) are the pages for each. The approval exchange runs with no model and no network beyond loopback:
+
+```sh
+go run ./examples/approver
+```
+
 ## Adding recovery
 
 If your tools have side effects that survive a crash, set `Reconcile` in the configuration. It runs before an interrupted run continues and tells the runtime whether to continue, complete, wait, or stop. Without it, a run whose crash interrupted a tool that is not read-only pauses for an operator rather than letting the agent ask for the same thing again. See [Interruption and Reconciliation](Interruption-and-Reconciliation).
 
 ## Coming from v0.2
 
-Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 opens an existing database: every older process and operator binary must be stopped first.
+Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 or later opens an existing database: every older process and operator binary must be stopped first. v0.3.1 itself needs no step beyond that.
 
 ## Where to go next
 
