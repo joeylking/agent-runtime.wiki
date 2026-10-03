@@ -14,13 +14,13 @@ v0.3.0, the release before it, followed an audit and a security review of v0.2.1
 
 | If you are... | Read |
 |---|---|
-| Evaluating whether to build on it | [Getting Started](Getting-Started), [Measuring Agents](Measuring-Agents), [Safety Properties](Safety-Properties), [Security Model](Security-Model), [Comparison with Frameworks](Comparison-with-Frameworks), [Status and Roadmap](Status-and-Roadmap), [Roadmap](Roadmap) |
+| Evaluating whether to build on it | [Essays](Essays), [Getting Started](Getting-Started), [Measuring Agents](Measuring-Agents), [Safety Properties](Safety-Properties), [Security Model](Security-Model), [Comparison with Frameworks](Comparison-with-Frameworks), [Status and Roadmap](Status-and-Roadmap), [Roadmap](Roadmap) |
 | Upgrading from v0.2 | [Upgrading to v0.3](Upgrading-to-v0.3) |
 | Building an agent on it | [Concepts](Concepts), [Writing an Agent](Writing-an-Agent), [Writing Tools](Writing-Tools), [Writing a Policy](Writing-a-Policy), [Models and Replay](Models-and-Replay), [Approvals and Resume](Approvals-and-Resume), [Interruption and Reconciliation](Interruption-and-Reconciliation), [Run Lease](Run-Lease), [Limits](Limits), [Testing a Consumer](Testing-a-Consumer), [Measuring Agents](Measuring-Agents) |
 | Connecting a model or an MCP server | [Provider Adapters](Provider-Adapters), [Rendering Model Context](Rendering-Model-Context), [MCP Tools](MCP-Tools) |
 | Working on the runtime itself | [Internals](Internals), [Persistence and Inspection](Persistence-and-Inspection), [Performance](Performance), [Testing](Testing), [Contributing](Contributing), [Releasing](Releasing) |
 | Responsible for operating an agent built on it | [The Operator Command](Operator-Command), [Approval Channels](Approval-Channels), [Exporting Events](Exporting-Events), [Security Model](Security-Model), [Safety Properties](Safety-Properties), [Persistence and Inspection](Persistence-and-Inspection), [Run Lease](Run-Lease), [Limits](Limits) |
-| Curious why it is built this way | [Design Decisions](Design-Decisions), [FAQ](FAQ), [Glossary](Glossary) |
+| Curious why it is built this way | [Essays](Essays), [Design Decisions](Design-Decisions), [FAQ](FAQ), [Glossary](Glossary) |
 
 ## The loop in one picture
 

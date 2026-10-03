@@ -34,6 +34,7 @@
 - [Status and Roadmap](Status-and-Roadmap)
 - [Roadmap](Roadmap)
 - [Design Decisions](Design-Decisions)
+- [Essays](Essays)
 - [Contributing](Contributing)
 - [Releasing](Releasing)
 
