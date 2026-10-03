@@ -125,7 +125,7 @@ repo-steward's shows why `Over` exists. A run that ends in a refusal is not a mi
 
 ## What was checked, and what has not happened
 
-The module reproduces repo-steward's nine result files and casework's published evaluation exactly. Its tests read two fixtures, one in each consumer's shape, and check the denominators, the per-mode summaries, and the byte-for-byte round trip against them. The roadmap's done-when for this item is that repo-steward's `bench summarize` runs on the extracted module unchanged and that casework publishes results in the same format. Neither consumer has switched yet, and repo-steward's result files need a one-time conversion. See [Status and Roadmap](Status-and-Roadmap) and [Roadmap](Roadmap).
+The module reproduces repo-steward's nine result files and casework's published evaluation exactly. Its tests read two fixtures, one in each consumer's shape, and check the denominators, the per-mode summaries, and the byte-for-byte round trip against them. The roadmap's done-when for this item is that repo-steward's `bench summarize` runs on the extracted module unchanged and that casework publishes results in the same format. Both consumers adopted it on 2026-10-03: repo-steward converted its nine result files once with every number unchanged and refuses a mixed-commit comparison unless asked, and casework publishes its evaluation in the format with a gate that fails on any unsafe outcome. See [Status and Roadmap](Status-and-Roadmap) and [Roadmap](Roadmap).
 
 ## Next
 

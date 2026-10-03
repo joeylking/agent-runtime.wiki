@@ -78,7 +78,7 @@ The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a J
 
 **Done when** both consumers replace their own interruption and policy tests with the kit.
 
-**Shipped in v0.3.1** as the core package `testkit`. The examination found no reference `Agent` worth shipping yet: about ten generic lines remain in each consumer's agent, and the generic candidate is casework's raw model-turn table, which would be a store table, not an `Agent`. The done-when still needs both consumers to replace their tests with the kit. See [Testing a Consumer](Testing-a-Consumer). Both consumers adopted it on 2026-10-03: repo-steward's policy tests became conformance tables with a Never assertion and fuzzed arguments, and casework's crash-recovery and policy contract tests run on the kit.
+**Shipped in v0.3.1** as the core package `testkit`. The examination found no reference `Agent` worth shipping yet: about ten generic lines remain in each consumer's agent, and the generic candidate is casework's raw model-turn table, which would be a store table, not an `Agent`. Both consumers adopted it on 2026-10-03, which met the done-when: repo-steward's policy tests became conformance tables with a Never assertion and fuzzed arguments, and casework's crash-recovery and policy contract tests run on the kit. See [Testing a Consumer](Testing-a-Consumer).
 
 ### 5. Event export, not a UI
 
