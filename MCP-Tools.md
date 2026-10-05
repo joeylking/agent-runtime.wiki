@@ -5,8 +5,10 @@ An MCP server hands an agent a large tool surface that nobody in the middle gove
 The `mcp` module exposes a server's tools as `agentrt.Tool`s, so they pass the same schema validation, the same policy, the same limits, and the same audit log as a tool the consumer wrote. Everything in it follows from one rule: **the operator classifies, the server only describes.** And from a second, which v0.2.0 of the module made explicit: **a server is third-party code**, so it gets as little of the operator's process as it needs.
 
 ```sh
-go get github.com/joeylking/agent-runtime/mcp@v0.2.0
+go get github.com/joeylking/agent-runtime/mcp@v0.2.1
 ```
+
+v0.2.1 added the readers for the operator's files, `ReadOwned`, `OwnedPrivately`, `ReadManifest`, `ReadRules`, and `FileRule`: a manifest or rules file is read only when the current user owns it and its group and others cannot write it, and a rules file with a field the format does not know is refused. They are the ones `examples/mcp` has, added to the module so that the [MCP Proxy](MCP-Proxy) reads the same files under the same rule, and the example keeps its own copies. To put these tools in front of an MCP host written in any language, rather than in a Go consumer, see [MCP Proxy](MCP-Proxy).
 
 It is a nested module with its own `go.mod`, depending on `github.com/modelcontextprotocol/go-sdk`, so the MCP SDK never reaches the core. The shape is three calls:
 
@@ -240,7 +242,7 @@ Nothing about an MCP tool is special once it is loaded. It has a spec with a sch
 The server is **pinned**: an exact version and its integrity hash in `examples/mcp/package.json` and `package-lock.json`, so what runs is what was reviewed rather than whatever the registry serves that day. It is installed once, without running any package's install scripts, and started with `node` from that install; nothing is fetched when it starts.
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./proxy ./examples/live ./examples/mcp
 (cd examples/mcp && npm ci --ignore-scripts)   # once: the pinned server, no install scripts
 go run ./examples/mcp pin                      # hash the server's tools, print the hints it claims
 go run ./examples/mcp run                      # load rules.json, run until the write pauses

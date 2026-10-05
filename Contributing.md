@@ -4,14 +4,14 @@
 
 ## What gets added
 
-A change to the runtime starts with a consumer that needs it. The rule is [decision 1](Design-Decisions): abstractions are added when a consumer demonstrates the need, not before. The two consumers today are [repo-steward](https://github.com/joeylking/repo-steward) and [casework](https://github.com/joeylking/casework); anything either had to build itself is a candidate, and the "consumer need" issue form asks who the consumer is, what it built, why the runtime is the right home, and which [roadmap](Roadmap) item it supports. Open that issue before writing code. A proposal with no consumer behind it is refused rather than deferred, and so is anything that would make the runtime a workflow engine, a multi-agent orchestrator, a prompt or memory framework, or a service. There is no CLA; the maintainer reviews and merges.
+A change to the runtime starts with a consumer that needs it. The rule is [decision 1](Design-Decisions): abstractions are added when a consumer demonstrates the need, not before. The two consumers today are [repo-steward](https://github.com/joeylking/repo-steward) and [casework](https://github.com/joeylking/casework); anything either had to build itself is a candidate (the one recorded exception is the [`Gate`](The-Gate), which came from outside research and which [decision 7](Design-Decisions#7-the-runtime-owns-the-effect-not-the-loop) says sets no precedent), and the "consumer need" issue form asks who the consumer is, what it built, why the runtime is the right home, and which [roadmap](Roadmap) item it supports. Open that issue before writing code. A proposal with no consumer behind it is refused rather than deferred, and so is anything that would make the runtime a workflow engine, a multi-agent orchestrator, a prompt or memory framework, or a service. There is no CLA; the maintainer reviews and merges.
 
 ## Layout
 
 The core module keeps two dependencies. Anything that adds one lives in a nested module with its own `go.mod` and a directory-prefixed tag (`mcp/v0.2.0`). Nested modules pin the core to its release tag, so inside the repository the modules resolve each other through a workspace:
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./proxy ./examples/live ./examples/mcp
 ```
 
 `go.work` is not committed. Every module's `go` directive is the previous Go release, 1.26; CI runs each on that and the current one, 1.27. A nested module's directive can be no lower than what the core release it pins requires, which `go mod tidy` enforces, so raising the core's directive drags the nested modules up at their next re-pin. Do not raise it without a reason a consumer can read.

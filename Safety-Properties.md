@@ -1,6 +1,6 @@
 # Safety Properties
 
-These are the properties a consumer can rely on as of v0.3.0, which v0.3.1 only adds to, each with the test that verifies it in `docs/status.md`. They are stated as what the runtime guarantees and what it leaves to the consumer. [Security Model](Security-Model) covers the same ground organized by attacker.
+These are the properties a consumer can rely on as of v0.3.0, which v0.3.1 through v0.4.0 only add to, each with the test that verifies it in `docs/status.md`. They are stated as what the runtime guarantees and what it leaves to the consumer. [Security Model](Security-Model) covers the same ground organized by attacker.
 
 ## Guaranteed by the runtime
 
@@ -49,6 +49,7 @@ These are the properties a consumer can rely on as of v0.3.0, which v0.3.1 only 
 - Journals for side effects, and the reconciliation that reads them; or accepting that an operator decides an interrupted side effect.
 - Keeping untrusted content out of the system prompt and labelled as data in tool results.
 - Sandboxing anything that executes untrusted code, including MCP stdio servers.
+- With a [gate](The-Gate), the loop itself: the gate bounds what a caller's loop can make happen, not what it proposes, and a tool the caller runs outside the gate is outside these properties. With the [MCP proxy](MCP-Proxy), what the host gives the model besides the proxy.
 - Secrets: the runtime stores decisions, arguments, observations, and presentations verbatim and redacts nothing in them.
 
 ## Not claimed

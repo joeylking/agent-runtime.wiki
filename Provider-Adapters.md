@@ -240,7 +240,7 @@ No test in this repository reaches a provider. The Anthropic adapter runs agains
 `./...` in the root module does not reach a nested module, and each nested module pins a released core, so working on the adapters needs a workspace, which is also what CI builds:
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./proxy ./examples/live ./examples/mcp
 for m in providers/ollama providers/anthropic providers/openai mcp examples/live examples/mcp; do
   (cd "$m" && go vet ./... && go test -race -count=1 ./...)
 done

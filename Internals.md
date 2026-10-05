@@ -2,16 +2,17 @@
 
 ## Files
 
-The driver was one file until v0.3.0, when it was split into the files below as pure moves; what each file holds is what the loop does at that stage.
+The driver was one file until v0.3.0, when it was split into the files below as pure moves; what each file holds is what the loop does at that stage. Since v0.4.0 the sequence the loop runs is written once, over a `Session`, and both the `Driver` and a [`Gate`](The-Gate) run it: a `Driver` is a gate with an agent.
 
 | File | Contents |
 |---|---|
 | `agentrt.go` | every public type: run, step, decision, observation, tool, policy, approval, agent, reconciliation, event, limits |
 | `driver.go` | `Config`, `NewDriver`, `Start`, `StartWithID`, the per-driver claim on runs it is executing |
-| `loop.go` | the loop: limit checks, the decision, validation, the one dispatch over policy outcomes (`apply`) shared with resume, tool execution |
+| `loop.go` | the `Driver`'s loop over a session, and the code it shares with the gate: starting a step with its limit checks, proposing a decision, validation, the one dispatch over policy outcomes (`apply`) shared with resume, and tool execution |
+| `gate.go` | `GateConfig`, `Gate`, `Begin` and `Attach`, `Session`, `OpenStep`, `Verdict`, `ErrSessionClosed`, and `Session.Input`; see [The Gate](The-Gate) |
 | `step.go` | starting, recording, and ending a step; `settle`, which ends a step and its run in one transaction; the late `step.tool_finished` after an operator's cancel |
 | `approval.go` | the approval hash, the pause, `Approve`, `Reject`, `ApproveShown`, `RejectShown`, `Cancel`, expiry and `ErrApprovalExpired`, and `Operator`, the driverless decision path on a chosen clock |
-| `resume.go` | `Resume`: the approved path, the interrupted path, reconciliation, and the `interrupted_side_effect` pause |
+| `resume.go` | `Resume`, and the `attach` a gate's `Attach` shares with it: the approved path, the interrupted path, reconciliation, and the `interrupted_side_effect` pause |
 | `lease.go` | the run lease: `DefaultLeaseTTL`, the heartbeat, and release |
 | `cache.go` | the step cache: the loop's kept steps and approvals, and the mirrors handed to the agent and the policy |
 | `store.go` | `OpenStore`, `OpenExisting`, migrations, file-mode checks, queries, page reads, `Store.Lease`, `Store.ListEventsAfter`, and `Store.ApprovalReason`, the lease statements, and the transaction helper that writes state and events together |
@@ -19,7 +20,8 @@ The driver was one file until v0.3.0, when it was split into the files below as 
 | `model.go` | model types, the accounting caller, reservations, retries and `Retry-After`, usage checks, the price table, token estimation |
 | `policy.go` | `PolicyFunc`, `SideEffectPolicy`, `DefaultPolicy`, `NeedApproval`, `DecodePresentation` |
 | `schema.go` | JSON Schema compilation, with no loader beyond the document and the standard metaschemas, and validation; `CompileTool`, `ToolSchema.Check`, and `CheckArgs`, the runtime's acceptance of a tool's arguments without a driver, which `NewDriver` and the loop go through too |
-| `hash.go` | the canonical JSON encoder, written out and pinned to the stored hashes; content hashes; the boundary check on consumer JSON (`checkJSON`, `checkDepth`); ids |
+| `hash.go` | the canonical JSON encoder, written out and pinned to the stored hashes; content hashes; the boundary check on consumer JSON (`checkJSON`, `checkDepth`, and since v0.4.0 `checkNumbers`, which refuses a number past the bound); ids |
+| `canonical.go` | `CanonicalJSON`, the exported form of that encoder, which refuses what the runtime refuses where consumer JSON enters |
 | `replay/` | scripted, recording, and replaying models |
 | `scripted/` | the scripted agent |
 | `providers/` | the dependency-free helpers every provider adapter shares |
@@ -27,7 +29,7 @@ The driver was one file until v0.3.0, when it was split into the files below as 
 | `trace/` | the aligned and JSON Lines event observers, and `Sanitize` |
 | `view/` | the run, step, and approval read models, full and paged |
 | `cmd/agentrt/` | the operator command |
-| `testkit/` | the interruption harness, the policy conformance table, schema fuzzing, and the render equivalence check a consumer's tests use; see [Testing a Consumer](Testing-a-Consumer) |
+| `testkit/` | the interruption harness, which also runs over a caller's own loop on a gate, the policy conformance table, schema fuzzing, and the render equivalence check a consumer's tests use; see [Testing a Consumer](Testing-a-Consumer) |
 | `export/` | the read-only follower of the events table, its cursors, and the JSON Lines sink; see [Exporting Events](Exporting-Events) |
 | `approver/` | the interface an operator surface decides approvals through, and its store-backed implementation |
 | `approver/webhook/` | the reference signed HTTP approval channel over `approver`, and its plain-text rendering; see [Approval Channels](Approval-Channels) |
@@ -38,7 +40,11 @@ The driver was one file until v0.3.0, when it was split into the files below as 
 | `examples/mcp/` | the MCP filesystem server behind the policy |
 | `examples/approver/` | a scripted run decided through the webhook as a chat bot would, then resumed; a plain core example with no `go.mod` of its own |
 
-Nested modules, each with its own `go.mod` so its dependencies stay out of the core: `providers/ollama`, `providers/openai`, `providers/anthropic`, and `mcp`, plus `bench`, which has no dependencies at all, and `export/otel` with its `example/` program, which brings OpenTelemetry (see [Measuring Agents](Measuring-Agents) and [Exporting Events](Exporting-Events)), plus the two model examples. `./...` in the root module does not reach them; see [Provider Adapters](Provider-Adapters#developing-inside-the-repository) for the workspace that does.
+Nested modules, each with its own `go.mod` so its dependencies stay out of the core: `providers/ollama`, `providers/openai`, `providers/anthropic`, and `mcp`, plus `bench`, which has no dependencies at all, and `export/otel` with its `example/` program, which brings OpenTelemetry (see [Measuring Agents](Measuring-Agents) and [Exporting Events](Exporting-Events)), plus `proxy`, the MCP proxy `agentrt-proxy` with its fake payment server and its `example/` demonstration (see [MCP Proxy](MCP-Proxy)), plus the two model examples. `./...` in the root module does not reach them; see [Provider Adapters](Provider-Adapters#developing-inside-the-repository) for the workspace that does.
+
+## The gate and the loop
+
+The loop below is what a `Driver` does. A `Gate` runs the same steps with the caller standing where `Decide` does. `Gate.Begin` and `Driver.StartWithID` share one `begin`, `Gate.Attach` and `Driver.Resume` share one `attach`, and a session's `Step`, `Propose`, and `Execute` are the loop's start-a-step, validate-and-apply, and execute stages, called by the caller's code instead of by the loop. `TestGate_ExternalLoopMatchesTheDriver` is the test that keeps the two the same: rows, events, payloads, transaction boundaries, and clock readings.
 
 ## The loop
 

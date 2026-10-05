@@ -2,11 +2,13 @@
 
 This page mirrors `docs/roadmap.md` in the repository, which is the authoritative version. agent-runtime is a library for running one tool-using agent under deterministic control, and two consumers, [repo-steward](https://github.com/joeylking/repo-steward) and [casework](https://github.com/joeylking/casework), run on it. The roadmap turns what those consumers demonstrated into things other people can use. It is ordered by leverage, and every item names the consumer evidence that justifies it, because the rule from [decision 1](Design-Decisions) still holds: abstractions are added when a consumer demonstrates the need, not before.
 
-**Items 1 and 2 shipped in v0.2.0**, with the nested modules `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` each tagged v0.1.0, and both consumers deleted their copies with their recorded replays passing unchanged. **Item 8 shipped in v0.2.1**, with the nested modules at v0.1.1. v0.3.0, with the nested modules at v0.2.0, moved no item: it was an audit and a security review of what had shipped; see [Status and Roadmap](Status-and-Roadmap). **Items 3 to 6 shipped together in v0.3.1**, with `bench/v0.1.0` and `export/otel/v0.1.0` as new nested modules and the other four nested modules unchanged at v0.2.0. Item 5 meets its done-when. Items 3, 4, and 6 meet theirs in everything but adoption: both consumers still have to switch. Item 7 is continuous.
+**Items 1 and 2 shipped in v0.2.0**, with the nested modules `providers/ollama`, `providers/anthropic`, `providers/openai`, and `mcp` each tagged v0.1.0, and both consumers deleted their copies with their recorded replays passing unchanged. **Item 8 shipped in v0.2.1**, with the nested modules at v0.1.1. v0.3.0, with the nested modules at v0.2.0, moved no item: it was an audit and a security review of what had shipped; see [Status and Roadmap](Status-and-Roadmap). **Items 3 to 6 shipped together in v0.3.1**, with `bench/v0.1.0` and `export/otel/v0.1.0` as new nested modules, and both consumers adopted items 3, 4, and 6 on 2026-10-03, so each meets its done-when. Item 7 is continuous. **Item 9, the gate, shipped in v0.4.0**, with its first form outside Go, the MCP proxy, released as `proxy/v0.1.0`. A **Direction** section below holds items 9 to 12.
+
+One exception to the rule above is recorded: the gate is the first addition justified by outside research and not by a consumer, which [decision 7](Design-Decisions#7-the-runtime-owns-the-effect-not-the-loop) explains. The rule still governs every other abstraction in the runtime.
 
 ## What the runtime is for
 
-Teams who need one agent to touch a real system and later show what it did and who authorized it. The controls that are not readily available elsewhere, and that this project exists to provide:
+Teams who need one agent to touch a real system and later show what it did and who authorized it. The loop, durable state, a pause for approval, budgets, and tracing are standard in agent frameworks and in durable execution engines, so owning the loop is not what this project is for. It owns the effect, the moment a tool is called and something outside changes: any loop proposes an action, and the runtime decides, executes, and records it. The `Driver` is the reference loop, and a [`Gate`](The-Gate) serves a loop the runtime does not own. The controls that are not readily available elsewhere, and that this project exists to provide:
 
 - approvals bound by hash to the exact request, durable across process restarts, with policy re-evaluated on resume;
 - an audit log written in the same transaction as the state it explains;
@@ -17,13 +19,13 @@ Teams who need one agent to touch a real system and later show what it did and w
 
 ## What it is not for
 
-Not a workflow engine, not a multi-agent orchestrator, not a prompt or memory framework, not a service. Timers, fan-out, distributed workers, memory, and retrieval belong to other tools. The runtime stays a library that those tools could embed. **Items that would move it off this line are refused, not deferred**; the distinction matters when reading the list below, because nothing on it is a step toward becoming a framework.
+Not a workflow engine, not a multi-agent orchestrator, not a prompt or memory framework, not a service. Timers, fan-out, distributed workers, memory, and retrieval belong to other tools, and so does deciding what an agent does next: the runtime does not have to run the loop, and it does not have to be the only thing that does. It stays a library that those tools could embed. **Items that would move it off this line are refused, not deferred**; the distinction matters when reading the list below, because nothing on it is a step toward becoming a framework.
 
 ## Module layout
 
 The project is pre-1.0, and this is the whole compatibility promise. Within a minor version of the core, the exported API is additive only. A minor bump may change or remove exported API, and the release notes say which symbols and what to do instead. The nested modules version independently, with their own directory-prefixed tags, and each names the core version it requires in its `go.mod`. The SQLite schema only migrates forward: a newer core opens a database written by an older one and applies what is missing, and there are no down migrations. The replay key is the model name and the canonical JSON of the request (`replay.Key`), and its shape has not changed. (The README states the one qualification: a recording made through `render` stops matching when a release changes what `render` produces for a step in it, and the release notes say when; v0.3.0 did so in the cases listed on [Upgrading to v0.3](Upgrading-to-v0.3#what-does-not-change).)
 
-The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a JSON Schema validator and SQLite. Everything below that adds a dependency lives in a nested module in this repository with its own `go.mod`, tagged with a directory prefix (`mcp/v0.2.0`, `providers/ollama/v0.2.0`, `bench/v0.1.0`, `export/otel/v0.1.0`). A consumer imports only what it uses, and a vulnerability in a provider SDK never taints the core.
+The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a JSON Schema validator and SQLite. Everything below that adds a dependency lives in a nested module in this repository with its own `go.mod`, tagged with a directory prefix (`mcp/v0.2.1`, `providers/ollama/v0.2.0`, `bench/v0.1.1`, `export/otel/v0.1.1`, `proxy/v0.1.0`). A consumer imports only what it uses, and a vulnerability in a provider SDK never taints the core.
 
 ## The eight items
 
@@ -112,9 +114,43 @@ The core module `github.com/joeylking/agent-runtime` keeps two dependencies: a J
 
 **Shipped in v0.2.1** with the nested modules at v0.1.1: see [Contributing](Contributing), `SECURITY.md`, the issue forms, the `Example` functions on pkg.go.dev, the compatibility promise in the README, [issue #3](https://github.com/joeylking/agent-runtime/issues/3), and every module building on Go 1.26 and 1.27.
 
+## Direction
+
+The gate is the first of a planned order of work. These are intentions, not promises, and they are in this order. The exception decision 7 records is for the gate alone; each later item is justified when it is taken up.
+
+### 9. The gate
+
+**The problem.** The controls were available only to a loop the runtime owns, which stopped anyone with a loop of their own from using them.
+
+**The scope.** `Gate`, `Session`, `OpenStep`, and `Verdict`: the same controls for a caller's loop, with the `Driver` running on the same code, `Decision.Origin`, `Session.Input`, a `GrantTTL` re-check at `Execute`, and `testkit.Scenario.Loop`.
+
+**Done when** a loop written outside the runtime leaves the same record as the `Driver`, and the crash harness runs over it.
+
+**Shipped in v0.4.0.** Built, verified, and released. [The Gate](The-Gate) has the API and decision 7 has the reasoning and the limits: a fresh step's gap between `Propose` and `Execute` bounded by the lease and nothing else. The language-neutral question decision 7 left open was researched on 2026-10-05, with an inventory of the code, research on how MCP hosts behave, an independent design, and a measurement of how models answer a pending result. Its first form is `agentrt-proxy`, a local MCP proxy over stdio in the nested module `proxy`, which routes an MCP host's tool calls through a `Gate`, one run per call. It is built as a small, scoped experiment, with what it cannot govern stated first ([MCP Proxy](MCP-Proxy), [decision 8](Design-Decisions#8-a-stdio-mcp-proxy-one-run-per-call)), and is released as `proxy/v0.1.0`, alongside core v0.4.0. The Go library remains the full form.
+
+### 10. Re-checkable decisions
+
+**The problem.** An audit log says what was decided. It does not show that the same policy would decide it again.
+
+**The scope.** Each step records its tool spec by hash and the policy's identity, events are hash-chained, and a finished run can be replayed through a policy to show the same decisions.
+
+### 11. Argument-source rules
+
+**The problem.** A tool's arguments can carry authority, such as a path or a recipient, and a model can be steered into supplying the wrong one.
+
+**The scope.** Tool results an operator labels untrusted reach the loop as opaque handles, and arguments that carry authority must come from the run's goal, a trusted tool's result, or an approval. This constrains values. It does not prevent prompt injection, and the documentation says so.
+
+### 12. Policy-gated promotion
+
+**The problem.** A step an agent repeats could run without a model call.
+
+**The scope.** Research. Repeated agent steps may run as deterministic plan steps under the same gate, where promotion is itself an approved, recorded, reversible action. `Decision.Origin` exists for this: `plan` is a valid origin and nothing uses it yet.
+
 ## Sequence
 
-Items 1 and 2 shipped in v0.2.0 (core) with the nested modules at v0.1.0, and both consumers deleted their copies with their recorded replays passing unchanged. Item 8 shipped in v0.2.1 (core) with the nested modules at v0.1.1; it came next because it needed no new code. Items 3 through 6 shipped together as core v0.3.1, followed by `bench/v0.1.0` and `export/otel/v0.1.0`. Item 5 is done; items 3, 4, and 6 wait on adoption in both consumers. 7 is continuous.
+Items 1 and 2 shipped in v0.2.0 (core) with the nested modules at v0.1.0, and both consumers deleted their copies with their recorded replays passing unchanged. Item 8 shipped in v0.2.1 (core) with the nested modules at v0.1.1; it came next because it needed no new code. Items 3 through 6 shipped together as core v0.3.1 on 2026-10-02, followed by `bench/v0.1.0` and `export/otel/v0.1.0`. Both consumers adopted items 3, 4, and 6 on 2026-10-03, so items 1 through 6 and 8 are done. The first six essays of item 7 were published the same day, and v0.3.2 and `bench/v0.1.1` collected the small additions the consumers' adoption asked for. Item 7 stays open for each idea built from here.
+
+The gate, item 9, was added on 2026-10-05 after the research pass decision 7 records, and is released in v0.4.0. Its first form outside Go, the stdio MCP proxy of decision 8, followed the same day and is released as `proxy/v0.1.0`. The order from there is items 10, 11, and 12, with item 12 as research.
 
 ## Next
 

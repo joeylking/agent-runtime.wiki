@@ -7,7 +7,7 @@ No. It is the loop and the controls around it. It has no prompts, memory, orches
 Any, through a two-method interface. Three adapters ship, each a nested module so its dependencies stay out of the core: Ollama, any OpenAI-compatible endpoint, and the Claude API through the official SDK. The runtime also ships scripted, recording, and replaying models. See [Provider Adapters](Provider-Adapters).
 
 **Can the agent be a framework?**
-Yes. Implement `Decide` by calling into it and return the chosen tool call as a decision.
+Yes. Implement `Decide` by calling into it and return the chosen tool call as a decision. Or, since v0.4.0, keep the framework's loop and have each action it proposes go through a [`Gate`](The-Gate), which executes the tool itself.
 
 **Why does the agent get all prior steps every time?**
 So it is stateless, so a resumed run in another process sees exactly what a continuous one would, and so the audit log and the agent's view are the same data.
@@ -35,6 +35,12 @@ So that a modified approval row cannot be granted, and so that an approval for o
 
 **Can it use MCP servers?**
 Yes, through the `mcp` module, which exposes a server's tools as runtime tools. An operator classifies each one, the tool set is pinned by schema and description, and the server's own annotations are never a source of permission. See [MCP Tools](MCP-Tools).
+
+**Can I put the controls in front of an MCP host that is not written in Go?**
+Yes, with `agentrt-proxy`, a local MCP proxy over stdio that the host starts as one of its MCP servers and that routes every tool call through a gate. It governs only calls that go through it, so a host that also gives the model a shell or file access lets the model go around it, and it does not separate the host's user from the operator. Read the scope first: [MCP Proxy](MCP-Proxy).
+
+**Does the runtime have to run my loop?**
+No. Since v0.4.0 the `Driver` is the reference loop, and a [gate](The-Gate) offers the same controls to a loop you own. The project owns the effect, not the loop.
 
 **Does the runtime retry a tool after a crash?**
 Never on its own. It marks the step interrupted and asks the consumer's reconciliation what happened. Without a reconciliation, a call that was executing a tool that is not read-only pauses on an `interrupted_side_effect` approval: it runs again only if an operator approves, once, on the same step, knowing the first attempt may have taken effect. See [Interruption and Reconciliation](Interruption-and-Reconciliation).

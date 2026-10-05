@@ -24,7 +24,7 @@ It writes a fresh database under your per-user cache directory (`os.UserCacheDir
 The examples are their own modules, pinned to the released nested modules, so running them from a clone needs a workspace once:
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./proxy ./examples/live ./examples/mcp
 ```
 
 Then:
@@ -115,7 +115,7 @@ go get github.com/joeylking/agent-runtime/bench
 go get github.com/joeylking/agent-runtime/export/otel
 ```
 
-`bench` has no dependencies and requires no core version; `export/otel` requires core v0.3.1. The other two are packages in the core you already have. In a clone of the repository both modules resolve through the workspace above.
+`bench` has no dependencies and requires no core version; `export/otel` requires core v0.4.0 at its current tag (v0.1.1), and v0.1.0 required core v0.3.1. The other two are packages in the core you already have. In a clone of the repository both modules resolve through the workspace above.
 
 ```go
 // measuring: read result files, print the comparison, refusing mixed commits
@@ -143,7 +143,7 @@ If your tools have side effects that survive a crash, set `Reconcile` in the con
 
 ## Coming from v0.2
 
-Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 or later opens an existing database: every older process and operator binary must be stopped first. v0.3.1 itself needs no step beyond that.
+Read [Upgrading to v0.3](Upgrading-to-v0.3) before v0.3.0 or later opens an existing database: every older process and operator binary must be stopped first. v0.3.1 through v0.4.0 need no step beyond that; see [Upgrading to v0.4](Upgrading-to-v0.4) if you are coming from v0.3.
 
 ## Where to go next
 

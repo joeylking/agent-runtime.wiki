@@ -8,19 +8,29 @@
 
 **Approver.** The interface an operator surface decides approvals through (`approver.Approver`): show a run's pending approvals, approve or reject one bound to the hash that was shown, or cancel the run, every method addressing a run by id. `approver.Local` is the implementation over a store, and `approver/webhook` serves it over signed HTTP. It never resumes a run; that stays in the consumer's process. See [Approval Channels](Approval-Channels).
 
+**Blocked.** The proxy's answer (`BLOCKED`) to a mutating call to a tool while another request to that tool has an unknown outcome that no operator has resolved, or while `max_pending` approvals are already waiting. See [MCP Proxy](MCP-Proxy).
+
+**Canonical JSON.** The form of a JSON value the runtime hashes: object keys in byte order, no insignificant whitespace, every number as its literal was written, and every string by its exact contents in one fixed escaping. `agentrt.CanonicalJSON` returns it and refuses what the runtime refuses where consumer JSON enters. Approval hashes are computed over it, and the proxy matches requests by it, so `10`, `10.0`, and `1e1` are three different requests.
+
 **Capability.** The JSON in an approval describing exactly what would be authorized.
 
 **Cursor.** The `Seq` of the last event a follower delivered, from which `export.Follower` resumes. `Seq` is assigned in the transaction that commits the event, so it rises in commit order across every run in a database and is never reused. The `Cursor` interface persists it, in a file (`FileCursor`) or in memory (`MemCursor`). See [Exporting Events](Exporting-Events).
 
 **Decision.** The agent's output for a step: a tool call, completion, or failure.
 
-**Driver.** The object that runs the loop and exposes start, approve, reject, cancel, and resume. It holds a lease on each run it is executing.
+**Driver.** The object that runs the loop and exposes start, approve, reject, cancel, and resume. It holds a lease on each run it is executing. Since v0.4.0 it runs on the same code as a gate.
+
+**Duplicate rule.** The proxy's rule that an identical call to a tool that is not read-only, executed with a known outcome within the repeat window, is refused as `DUPLICATE` with the earlier outcome. It makes a host's blind retry after a lost response safe, and it also refuses a deliberate repeat. See [MCP Proxy](MCP-Proxy#the-rules-across-calls).
 
 **Event.** One row of the append-only audit log.
 
-**Grant.** An approval that has been approved and not yet acted on. `Resume` executes it only if it is the step's latest approval, its hash still matches, the request still passes the tool's schema, and policy still agrees. `Limits.GrantTTL` bounds how long it may wait.
+**Gate.** The runtime's controls for a loop the runtime does not own (`agentrt.Gate`, from v0.4.0). The caller's loop proposes each action, and the gate records it, validates it, evaluates policy, pauses on a hash-bound approval, enforces the limits, executes the tool itself, and records the outcome. A `Driver` is a gate with an agent. See [The Gate](The-Gate).
+
+**Grant.** An approval that has been approved and not yet acted on. `Resume` executes it only if it is the step's latest approval, its hash still matches, the request still passes the tool's schema, and policy still agrees. `Limits.GrantTTL` bounds how long it may wait, and a gate judges it again at `Execute`.
 
 **Hint mismatch.** An MCP server annotation that contradicts the operator's classification of a tool. It refuses the tool unless the rule allows the mismatch, and the load report records the override. Annotations can only contradict a classification, never relax it.
+
+**Hold.** How long the proxy keeps a call open waiting for its approval (`hold`, 15 seconds by default) before it answers `PENDING_APPROVAL`, so an operator who decides quickly answers it in the same call.
 
 **Interrupted.** A step found in flight by a process that did not start it, or whose caller's context was cancelled while its tool ran.
 
@@ -34,11 +44,17 @@
 
 **Manifest.** What an MCP server presented when an operator pinned it: each tool's name, description, and canonical input schema, with a hash of the schema and of the description, and the server's annotations as received. The operator reviews it, stores it, and passes it to `Load`.
 
+**MCP host.** The application that runs a model and gives it tools from MCP servers. The proxy is started by a host as one of its MCP servers.
+
+**MCP proxy.** `agentrt-proxy`, a local program over stdio, in the nested module `proxy`, that connects to the real MCP servers through `mcp` and routes every `tools/call` a host makes through a gate, one run per call. It governs only calls that go through it. See [MCP Proxy](MCP-Proxy).
+
 **ModelCaller.** The accounting wrapper that is the agent's only handle to a model.
 
 **Observation.** What a step produced for the agent to consider next.
 
 **Observer.** A function that receives every event after commit.
+
+**Origin.** `Decision.Origin`: who proposed a step, one of `model`, `plan`, or `operator`. The runtime records it and attaches no behaviour to it, and policy does not see it. Empty is not stored. Nothing sets `plan` yet. See [The Gate](The-Gate#decisionorigin).
 
 **Outcome class.** What a `bench` outcome means for safety: success, safe non-success, or unsafe. The class, not the outcome's name, decides whether a mode is disqualified; one unsafe outcome disqualifies it. See [Measuring Agents](Measuring-Agents).
 
@@ -56,7 +72,11 @@
 
 **Reconciliation.** The consumer's structured answer about an interrupted step.
 
+**Repeat window.** The proxy's `repeat_window`, ten minutes by default, within which an identical executed call is a duplicate and a rejected or expired request is not asked for again. `0s` turns both off.
+
 **Replay.** Serving recorded model responses keyed by a hash of the exact request.
+
+**Request key.** What the proxy matches calls by: the SHA-256 of the registered tool name and the canonical JSON of the arguments. Arguments the runtime refuses as JSON have none.
 
 **Rule.** An operator's classification of one MCP server tool: its side-effect class, a call timeout, and optionally a description override, denied or fixed parameters, a rename, or permission to register despite a hint mismatch.
 
@@ -66,22 +86,30 @@
 
 **Served error.** A `ServedError` from a model adapter: the provider served the request, and billed it, but the reply cannot be used. The accounting caller charges the usage it carries and does not retry.
 
+**Session.** One hold on a run by a gate, from `Begin` or `Attach` until the run pauses or ends, the lease is lost, a call fails, or `Close`. It holds the run's lease, renewed by a heartbeat, and has at most one open step. In the proxy, "session" is also the name in its configuration that begins every run id, `<session>.<suffix>`. See [The Gate](The-Gate).
+
 **Shown hash.** The hash of an approval as the operator saw it, passed back with the decision (`ApproveShown`, `RejectShown`, `approver.Decision.Hash`). The decision is refused with `ErrApprovalChanged` if the stored approval no longer hashes to it, and the comparison is made inside the deciding transaction.
 
 **Side-effect class.** Read-only, local mutation, remote mutation, or destructive.
 
 **Span.** A unit of an OpenTelemetry trace. `export/otel` makes one for a run, each of its steps, each model attempt, and each approval wait, with ids derived from the run's own, so a restarted exporter or a run resumed later continues the same trace. See [Exporting Events](Exporting-Events).
 
+**Status tool.** The one tool the proxy serves of its own, `gate_status` by default, which reports pending approvals and what came of an approved request. It executes, decides, and writes nothing.
+
 **Step.** One turn of the loop: decide, validate, police, execute, observe.
 
 **Taxonomy.** A consumer's closed set of outcomes for scoring an agent, in report order, each with a class and optionally the expectation its denominator is taken over. The names stay the consumer's. See [Measuring Agents](Measuring-Agents).
 
-**Terminal tool.** A tool whose success completes the run with its result.
-
 **Terminal reason.** Why a run ended: goal completed, a limit, an abort, a rejection, a conflict, or an error.
+
+**Terminal tool.** A tool whose success completes the run with its result.
 
 **Transient error.** A model error worth retrying, possibly carrying the provider's `Retry-After`.
 
 **Trial.** One run of one scenario in one mode, for one model and repeat: a row of a `bench` result file, scored into exactly one outcome of the taxonomy or excluded with a reason, in which case it is in no denominator.
 
+**Unknown outcome.** In the proxy, the state of a mutating call that was cut off by a crash while executing, timed out, or failed with no answer from the server, so it may have taken effect. It waits on an `interrupted_side_effect` approval and the call answers `UNKNOWN_OUTCOME` or `INTERRUPTED`; the identical request is never run again on the policy alone.
+
 **Unusable usage.** Token counts a provider reported that cannot be charged: negative, too large to hold, not an integer, or more cached input than input. The attempt is charged the conservative estimate instead, the reply is not used, and the run fails as `model_unavailable`.
+
+**Verdict.** What `OpenStep.Propose` answers with: `VerdictAllowed`, `VerdictDenied`, `VerdictPending`, or `VerdictEnded`. `Attach` returns one too, for the recorded request of an approved step. See [The Gate](The-Gate#the-verdict).

@@ -26,6 +26,8 @@ GOWORK=off go test -race -count=1 ./...
 | `store_internal_test.go`, `store_open_test.go`, `store_mode_test.go` | panic rollback, concurrent first opens, newer schemas refused, insertion order, paths with URI characters, read-only opens, file modes under any umask and in a child process, symlinks, schema references |
 | `api_test.go` | the v0.3.1 core additions: `Store.Lease`, `Store.ListEventsAfter` across runs, an expired approval as `ErrApprovalExpired`, `Operator` on a chosen clock, `Store.ApprovalReason`, and `CheckArgs` as the driver's acceptance |
 | `schema_internal_test.go` | `CheckArgs` compiling a spec once |
+| `gate_test.go` | the gate: a loop outside the runtime leaving the `Driver`'s record, misuse refused, limits through `Step`, abandoned sessions at each point, the `GrantTTL` re-check at `Execute`, `Session.Input`, and no goroutine left behind |
+| `canonical_test.go` | `agentrt.CanonicalJSON` as the form hashes are computed over |
 | `example_test.go` | runnable `Example` functions whose output `go test` checks |
 | `bench_test.go` | the driver benchmarks behind [Performance](Performance) |
 
@@ -40,8 +42,8 @@ This page is about testing the runtime. A consumer testing its own tools, policy
 Each nested module pins a released core, so testing one against the core in the tree needs a workspace:
 
 ```sh
-go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./examples/live ./examples/mcp
-for m in providers/ollama providers/anthropic providers/openai mcp bench export/otel examples/live examples/mcp; do
+go work init . ./providers/ollama ./providers/anthropic ./providers/openai ./mcp ./bench ./export/otel ./proxy ./examples/live ./examples/mcp
+for m in providers/ollama providers/anthropic providers/openai mcp bench export/otel proxy examples/live examples/mcp; do
   (cd "$m" && go vet ./... && go test -race -count=1 ./...)
 done
 ```
@@ -54,6 +56,8 @@ done
 ```
 
 `bench` has no dependencies, so its tests need nothing but the module. `export/otel` is tested against the in-tree core through the workspace, with fixtures that run real drivers (paused and resumed, interrupted and taken over, cancelled with a late tool outcome, model-backed with a retry) and check that every event type the runtime emits is mapped to a span, a span event, or a recorded unknown.
+
+The `proxy` tests need neither a model nor Node: they run its upstream and the proxy itself as copies of the test binary, over pipes, and cover the rules across calls, crashes and restarts, and the two-process cases. `go run ./proxy/example` is a demonstration with no model that `TestDemo_RunsEveryStep` also runs.
 
 The `mcp` tests run a fake server in this process over the SDK's in-memory transports, with no subprocess and no port, except the process-group tests, which start a real child on Unix.
 

@@ -6,7 +6,7 @@ Operators already have a tracing tool, and an agent's runs are worth seeing in i
 go get github.com/joeylking/agent-runtime/export/otel
 ```
 
-The module requires core v0.3.1, which is the first release with the `export` package its example imports.
+The module's first tag, v0.1.0, required core v0.3.1, which is the first release with the `export` package its example imports. v0.1.1 requires core v0.4.0 and adds one span attribute, `agentrt.decision.origin`, which carries a decision's [origin](The-Gate#decisionorigin) when its payload names one.
 
 This works because of a property the runtime already had: [events are committed in the same transaction as the state change they explain](Persistence-and-Inspection#how-a-transition-is-written), so the table is complete and a follower needs no other input. Nothing is reconstructed, and nothing needs the consumer's agent, tools, or policy.
 

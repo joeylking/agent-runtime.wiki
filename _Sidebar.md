@@ -2,11 +2,14 @@
 
 **Using it**
 - [Getting Started](Getting-Started)
+- [Upgrading to v0.4](Upgrading-to-v0.4)
 - [Upgrading to v0.3](Upgrading-to-v0.3)
 - [Concepts](Concepts)
 - [Writing an Agent](Writing-an-Agent)
+- [The Gate](The-Gate)
 - [Writing Tools](Writing-Tools)
 - [MCP Tools](MCP-Tools)
+- [MCP Proxy](MCP-Proxy)
 - [Writing a Policy](Writing-a-Policy)
 - [Models and Replay](Models-and-Replay)
 - [Provider Adapters](Provider-Adapters)

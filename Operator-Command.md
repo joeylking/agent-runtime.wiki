@@ -4,7 +4,7 @@
 
 ```sh
 go run ./cmd/agentrt -db runs.db runs
-go install github.com/joeylking/agent-runtime/cmd/agentrt@v0.3.1
+go install github.com/joeylking/agent-runtime/cmd/agentrt@v0.4.0
 ```
 
 Build it from the same release as the consumer that owns the database. It refuses a database on any other schema version and says which side is newer.

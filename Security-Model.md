@@ -29,7 +29,8 @@ The model reads untrusted content and may be steered by it. Assume it asks for t
 - **An approval binds the exact request.** The hash covers kind, capability, presentation, and the request; the recorded request is what executes; policy and the tool's current schema are checked again on resume; only a step's latest approval can be a grant. The model cannot swap the action after a human said yes. (`TestApproval_ApproveThenResumeExecutesRecordedRequest`, `TestResume_ApprovedArgumentsMeetTheCurrentSchema`, `TestResume_OnlyTheLatestApprovalOfAStepGrants`)
 - **What the operator reads is what the operator decides.** `cmd/agentrt approve` and `reject` pass the hash of the approval they printed to `ApproveShown` or `RejectShown`, which compare it inside the deciding transaction, with the update conditional on it. (`TestDecide_BindsToTheHashActuallyShown`, `TestApproval_ShownDecisionIsAtomic`)
 - **Model text cannot rewrite the operator's terminal.** Every model-, policy-, or server-chosen field `agentrt` prints in text mode passes through `trace.Sanitize`: control characters, bidirectional overrides, zero-width and invisible characters, line and paragraph separators, and the tag block become visible escapes; piles of combining marks are cut. The approval prompt prints one field per line with its byte size, shows a string over 2000 bytes by head and tail, and ends with a line `agentrt` writes itself. A tool result cannot clear the screen, forge an approval block, or push the decision line off screen. (`TestSanitize_BidiOverridesEscaped`, `TestSanitize_ZeroWidthAndInvisibleEscaped`, `TestShow_BidiAndCombiningMarksInArgumentsEscaped`, `TestShow_LongArgumentTruncatedHeadAndTail`)
-- **Pathological JSON is refused where it enters.** Arguments, results, tool content, capabilities, presentations, and a reconciliation's result nested deeper than 256 levels, or carrying invalid UTF-8, an unpaired escaped surrogate, or a repeated key, are refused as an invalid decision, a tool error keeping the bytes, or a run failed as `internal_error`. Nothing stored or hashed is replaced by a stand-in. (`TestCheckJSON_RefusesDeepNesting`, `TestDriver_DeepJSONIsRefusedWhereItEnters`, `TestCheckJSON_RejectsWhatWouldHashLossily`)
+- **Pathological JSON is refused where it enters.** Arguments, results, tool content, capabilities, presentations, and a reconciliation's result nested deeper than 256 levels, or carrying invalid UTF-8, an unpaired escaped surrogate, a repeated key, or a number past the bound below, are refused as an invalid decision, a tool error keeping the bytes, or a run failed as `internal_error`. Nothing stored or hashed is replaced by a stand-in. (`TestCheckJSON_RefusesDeepNesting`, `TestDriver_DeepJSONIsRefusedWhereItEnters`, `TestCheckJSON_RejectsWhatWouldHashLossily`)
+- **A model-chosen number cannot end the process.** In every release through v0.3.2 the schema library panicked validating a number whose exponent, written or implied, is beyond its reach, such as `{"n":1e-10000000}` or `0.1e-9223372036854775808`, against `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `multipleOf`, or `uniqueItems`, and nothing recovered it: one argument ended a `Driver` consumer, or anything calling `CheckArgs` or `ToolSchema.Check`, whenever a tool's schema bounds a number. Since v0.4.0 consumer JSON is refused where it enters when a number's literal is longer than 10,000 characters or its exponent is beyond plus or minus 10,000 (arguments become an `invalid_decision`, tool content a `tool_error`, a capability fails the run, and a tool's input schema with such a number fails registration), and a panic inside validation is recovered as a refusal of the arguments, never an acceptance. Upgrade; until then, recover around `Start`, `Resume`, and `CheckArgs`. See [Upgrading to v0.4](Upgrading-to-v0.4#the-security-fix-present-in-every-release-through-v032). (`TestCheckJSON_RefusesNumbersPastTheBound`, `TestDriver_HugeNumbersAreRefusedWhereTheyEnter`, `TestGate_HugeNumberIsAnInvalidDecision`, `TestCheckArgs_RefusesNumbersPastTheBound`, `TestValidate_APanicInTheLibraryIsARefusal`)
 - **It cannot run forever or spend without bound.** Steps, consecutive failures, loops, model calls, tokens, cost, and time are capped by the driver, and token and cost limits stop before the call that would cross them. (`TestDriver_StepLimit`, `TestDriver_IdenticalCallAndResultStops`, `TestModel_TokenAndCostLimitsProjected`)
 - **A crash does not let it ask for a side effect again.** An interrupted side effect waits for the consumer's reconciliation or an operator. (`TestResume_InterruptedSideEffectWaitsForAnOperator`)
 
@@ -112,6 +113,55 @@ Anyone who can write the database can forge an approval, because an approval's h
 - **Anyone who can write the database can approve without it.** The database, not the handler, is the trust boundary.
 - **Transport.** The handler speaks plain HTTP and must sit behind TLS and a network boundary the operator controls. A proxy that adds a path prefix must strip it before the handler, so the signed path is the one it sees.
 
+## A caller of a gate
+
+A [gate](The-Gate), added in v0.4.0, holds the same bounds for a loop the runtime does not own. This position is about what the caller's loop is trusted with.
+
+**What the gate does.**
+
+- **What runs is the recorded or approved request.** The caller proposes, and the gate validates the arguments, evaluates policy, binds approvals by hash, enforces the limits, takes the lease, and executes the tool itself. The verdict's request is a copy, so a caller that changes it changes nothing about what runs, and after an approval `Execute` runs exactly the recorded request, whatever the caller does to the verdict it was shown. (`TestGate_ApprovedStepExecutesTheRecordedRequest`)
+- **A grant is judged again at `Execute`.** A caller can hold an approved step and wait where a `Driver` cannot, so `Limits.GrantTTL` is judged at `Attach` and again at `Execute` on a fresh clock reading. A grant that expired since cancels the run as `approval_expired`, executes nothing, and ends the session. This was never in a release, because the gate is new. (`TestGate_GrantTTLHoldsUntilExecute`)
+- **A session that is abandoned leaves what a crash would.** An abandoned allowed step runs nothing, and a step abandoned during `Execute` waits for an operator as an interrupted side effect. (`TestGate_AbandonedAfterAllowedRunsNothing`, `TestGate_AbandonedDuringExecutePausesForAnOperator`)
+- **A session whose lease was lost refuses every call** and starts nothing. (`TestGate_CallsAfterTheLeaseIsLostAreRefused`)
+
+**What it leaves to the operator.**
+
+- **The caller's loop is trusted as an `Agent` implementation is.** It is the consumer's own code in the consumer's own process. The gate bounds what the loop can make happen, not what it proposes, and a loop that is steered by untrusted content is bounded as a steered model is.
+- **A caller that calls its own tools outside the gate is outside every control here,** as an agent's tool code is.
+- **The gap between `Propose` and `Execute`** of a fresh step is covered by the lease and by no other limit; the time limits are checked when the step starts.
+
+## The MCP proxy
+
+`agentrt-proxy` ([MCP Proxy](MCP-Proxy)) applies the gate to the tool calls of an MCP host, a program the operator runs and the proxy does not control. **Its scope is the first thing to know:** it governs only calls that go through it. A host that gives the model a shell, file access, or tools of its own lets the model bypass the proxy, and approve its own request with the operator command or by writing the database. The proxy does not separate the host's user from the operator, sees no model call or prompt, and has no limit or policy over a conversation, since each call is its own run.
+
+**What it trusts.**
+
+- **Its configuration file and the manifests,** read only when the current user owns them and their group and others cannot write them (`mcp.ReadOwned`), and refused with a repeated key, because whoever writes them chooses how every tool is classified. (`TestConfig_RefusesFilesOthersCanWrite`, `TestConfig_RefusesWhatCouldReadTwoWays`, `TestReadOwned_RefusesAFileOthersCanWrite`)
+- **The database,** under the rules above, and its file's owner, which the proxy also checks before and after opening it, refusing a symbolic link as `agentrt` does.
+- **The operator's decisions,** made with `agentrt` or the webhook approver on that database.
+- **The upstream servers' reach,** which must not include the proxy's configuration, manifests, or database. The servers run as the same user as the proxy, and a server that can write them can rewrite the policy or forge an approval. The proxy refuses to start a stdio server whose arguments name one of them or a directory holding one, in the spellings it reads, unless the configuration sets `skip_path_check` for it. That is a best-effort guard against a mistake in the configuration, not a boundary: it does not see what a server can reach by other means, and it protects neither the proxy's binary nor the host's own configuration. (`TestConfig_RefusesAServerThatReachesTheProxysFiles`, `TestConfig_ReachCheckReadsCommonSpellings`)
+
+**What it does not trust.**
+
+- **The host and the model behind it,** whose calls are requests the gate decides, and the upstream servers, as for [MCP Tools](MCP-Tools). Every call is checked against the pinned, restricted schema and evaluated by the policy. What executes after an approval is the recorded request, under the operator's fixed values as they were approved, never the bytes of a later call. (`TestProxy_ApprovalRoundTrip`, `TestProxy_ChangedFixedValueAsksAgain`)
+- **Nothing the model is shown names the operator command, the database, the configuration, or a run id,** and the proxy offers no tool that approves and asks the host nothing, with no elicitation or sampling. (`TestProxy_ModelVisibleTextNamesNoOperatorPath`)
+
+**What else it does.**
+
+- **Calls are matched by `agentrt.CanonicalJSON` of their arguments,** the form an approval's hash binds, so only an identical request collects an approval or counts as a repeat. Arguments the runtime refuses as JSON match nothing and are recorded invalid. (`TestRequestKey_NoCollisions`, `TestProxy_ArgumentsTheRuntimeRefusesNeverCollect`)
+- **A call that executed is not executed again for an identical call within the repeat window,** so a host's blind retry does not repeat a side effect. A mutating call whose server answered with content the runtime refused counts as executed. (`TestProxy_HostCancelLetsTheCallFinish`, `TestUnknown_UnrecordedResultCountsAsExecuted`)
+- **A mutating call whose outcome is unknown is not run again as the identical request without an operator's approval,** at any age and after a rejection. Every other mutating call to its tool is refused until an operator resolves it, by approving a re-run whose outcome is then known, or by rejecting it. An expiry resolves nothing, and the question is asked again, so the tool is never blocked with nothing for an operator to act on. (`TestUnknown_TimeoutAfterTheEffectWaitsForAnOperator`, `TestUnknown_RejectionUnblocksAndAnIdenticalCallAsksAgain`, `TestUnknown_ExpiryAsksAgainRatherThanUnblocks`)
+- **Text the model, a server, or the operator chose is escaped with `trace.Sanitize`** in the prose the proxy writes, to the model and to stderr. A tool's result returned to the model is passed back as the server sent it, as data. stdout carries the protocol only. (`TestProxy_ServerTextInProseIsEscaped`)
+- **It opens no network listener.** The host reaches it over its own stdin and stdout.
+- **It writes `pin` manifests `0600`,** and refuses a configuration, manifest, or database another user owns or its group or others can write. (`TestCLI_PinAndCheck`)
+
+**What it leaves to the operator.**
+
+- **What the host lets the model do besides the proxy.** See the scope above. These limits are stated first in `docs/proxy.md` and in the command's help (`TestCLI_HelpStatesTheScope`).
+- **A request spelled differently.** `7` for `7.0`, or with an optional field added, is a different request: after a rejection it runs under the ordinary policy. An approval for a blocked tool is still collected, including one granted after the block began.
+- **What a pinned server does.** The pin covers what a server presents, not what it does, as for `mcp`.
+- **Re-running an unknown outcome.** An operator who approves an `interrupted_side_effect` runs a call that may already have taken effect. The approval says so; the choice is the operator's.
+
 ## Where exported events go
 
 `export.Follower`, added in v0.3.1, only reads: it opens the database read-only and never writes. The OpenTelemetry exporter in `export/otel` cuts model-chosen text (goals, reasons, arguments, messages, a provider's error text) at a bound and never uses it as a span name, but what remains is still sent to whatever collector the operator configured. The runtime does not redact it, and a collector is outside what the runtime defends. A tool that returned a secret has already put it in the database and the audit log, and the exporter forwards a bounded copy of what it maps. (`TestExporter_TruncatesModelChosenText`) See [Exporting Events](Exporting-Events#what-is-truncated-and-what-still-leaves-the-machine).
@@ -134,4 +184,4 @@ Anyone who can write the database can forge an approval, because an approval's h
 
 ## Next
 
-[Safety Properties](Safety-Properties) is the same ground stated as guarantees. [Run Lease](Run-Lease) and [Persistence and Inspection](Persistence-and-Inspection) are the mechanisms behind the third position, [Approval Channels](Approval-Channels) the one behind the approval channel, and [Exporting Events](Exporting-Events) what leaves the machine.
+[Safety Properties](Safety-Properties) is the same ground stated as guarantees. [Run Lease](Run-Lease) and [Persistence and Inspection](Persistence-and-Inspection) are the mechanisms behind the third position, [Approval Channels](Approval-Channels) the one behind the approval channel, [The Gate](The-Gate) and [MCP Proxy](MCP-Proxy) the last two positions, and [Exporting Events](Exporting-Events) what leaves the machine.

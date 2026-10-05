@@ -14,6 +14,8 @@ One turn of the loop. A step moves through `deciding`, then `awaiting_approval` 
 
 What the agent asked for: a `tool_call` with a name and arguments, `complete` with a result, or `fail` with a message. It is recorded verbatim before validation, so the audit log shows what the agent wanted even when the request was invalid. The agent's stated reason is stored as data.
 
+Since v0.4.0 a decision also carries an optional `Origin`: `model`, `plan`, or `operator`, recording who proposed the step. The runtime records it and attaches no behaviour to it, and policy does not see it. See [The Gate](The-Gate#decisionorigin).
+
 ## Observation
 
 What the agent sees next: a `tool_result`, a `tool_error`, a `policy_denied`, an `invalid_decision`, or an `interrupted`. Anything other than a tool result counts as a failure for the consecutive-failure limit. Each observation carries a hash of its content for loop detection.
@@ -53,6 +55,10 @@ The consumer's answer when a run is found mid-step: `continue`, `completed` with
 ## Lease
 
 The record, on a `RUNNING` run's row, of which driver is executing it and until when. It is taken when the run starts or resumes, renewed by a heartbeat, and released when the run pauses or finishes. A `Resume` of a run whose lease is live and held by someone else is refused with `ErrRunLeased`. See [Run Lease](Run-Lease).
+
+## Gate and Session
+
+A `Gate` is the runtime's controls for a loop the runtime does not own. The caller's loop proposes each action, and the gate records it, validates it, evaluates policy, pauses on a hash-bound approval, enforces the limits, executes the tool itself, and records the outcome. `Begin` or `Attach` returns a `Session`, one hold on a run with its lease, with at most one open step. `Propose` answers with a verdict: allowed, denied, pending, or ended. The `Driver` runs on the same code. See [The Gate](The-Gate), and [MCP Proxy](MCP-Proxy) for the gate in front of an MCP host.
 
 ## Store
 

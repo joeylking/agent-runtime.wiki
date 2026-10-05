@@ -34,4 +34,4 @@ When the agent reads untrusted input and takes actions with consequences, when a
 
 ## Using both
 
-Nothing prevents a framework from being the agent: implement `Decide` by calling into it and returning its chosen tool call. The runtime's controls then apply regardless of what produced the decision.
+Nothing prevents a framework from being the agent: implement `Decide` by calling into it and returning its chosen tool call. The runtime's controls then apply regardless of what produced the decision. Since v0.4.0 there is a second way, for a loop you would rather not hand over: keep the loop, and have it propose each action to a [`Gate`](The-Gate), which validates, applies policy, pauses on a hash-bound approval, executes the tool, and records it. The gate runs the tool itself, so a tool is registered with it and not left in the loop's own code. For an MCP host in any language, [MCP Proxy](MCP-Proxy) does the same in front of the host's MCP tools, with the limits on what it can govern stated first.

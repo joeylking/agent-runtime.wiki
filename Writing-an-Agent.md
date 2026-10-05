@@ -1,5 +1,7 @@
 # Writing an Agent
 
+This page is for a consumer that lets the runtime run its loop and supplies the agent. If you already have a loop, hand-written or inside another framework, and want the runtime's controls without replacing it, see [The Gate](The-Gate). If the loop is an MCP host in any language, see [MCP Proxy](MCP-Proxy).
+
 An agent implements one method:
 
 ```go

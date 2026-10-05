@@ -34,6 +34,7 @@ res := testkit.Run(t, testkit.Scenario{
 | `Now`, `NewID` | passed to every driver, so a deterministic clock and id sequence make two runs of one scenario record identically |
 | `DB` | the database file, for a consumer whose own tables share the runtime's file; empty means a file of the harness's own |
 | `LeaseTTL` | the lease length for every driver; zero means one second |
+| `Loop` | since v0.4.0, the consumer's own loop over a [`Gate`](The-Gate), run in place of a `Driver` and its `Agent`. See below |
 
 ### The crash points
 
@@ -48,6 +49,8 @@ A `Crash` is a step index and a `Point`. Each point is somewhere a dying process
 | `AfterToolFinished` | after `step.tool_finished`: the step is complete, the next has not started | a run to continue |
 | `AfterResumed` | after `run.resumed`; `Step` is ignored | on an approved resume, the transaction that also recorded the policy decision and the tool start, so the approved request must not run again; on an interrupted resume, the move back to `RUNNING` before the loop |
 | `AfterInterrupted` | after `step.interrupted`: a resume took the run over and died before reconciling or pausing it | the next resume must still know the step was executing |
+| `AfterAllowed` | after the policy allowed a step's request and before the tool starts: a gate's caller holding an allowed verdict before `Execute`, or a `Driver` between its policy and the tool start | the step interrupted while deciding; nothing runs |
+| `AfterAttachAllowed` | after `Attach` returned an allowed verdict for an approved step and before `Execute`; only a `Scenario.Loop` reaches it | the approval still approved and the run still waiting, and the next `Attach` runs the grant once |
 
 Every pause is a stop as well, with no `Crash` needed: the loop returns, the `Operator` decides, and a fresh driver resumes.
 
@@ -68,6 +71,10 @@ When the run ends, terminal or left waiting, `Run` reads it from a fresh open of
 - **Nothing is left in flight.** The run ends terminal or waiting, never `RUNNING` or `INTERRUPTED`; no step is left deciding or executing; a step awaiting approval is only under a waiting run.
 - **No lease is left.** The run's stored lease owner is empty.
 - **Every crash was reached.** A crash point the run never arrived at is a failure, so a script that drifted from the test is not silently passing.
+
+### Over a loop of your own
+
+A consumer whose loop runs on a [`Gate`](The-Gate) sets `Scenario.Loop` instead of `Agent`. Each process the harness simulates opens a fresh gate on the scenario's tools, policy, reconciliation, clock, ids, and lease, takes a session with `Begin`, or with `Attach` after a pause or a crash, hands it to `Loop`, and closes it when `Loop` returns. `Loop` drives the session until `Done`, and when `Current` is not nil, `Attach` left an approved step open for `Execute`. The same invariants are asserted (`TestRun_GateLoopKeepsTheContractAtEveryCrash`). `Result.Inputs` is empty for a `Loop`, and `SameRenders` still needs an agent. A loop that ignores the approved step, stops mid-step, or returns an error is reported (`TestRun_BrokenGateLoopsAreReported`).
 
 ### The result
 
