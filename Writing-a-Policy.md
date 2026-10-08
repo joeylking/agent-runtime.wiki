@@ -84,6 +84,18 @@ Each case is decided with `agentrt.CompileTool` and `ToolSchema.Check`, the same
 
 A tool loaded from an MCP server reaches the policy like any other, under its prefixed name, with the schema the operator restricted. The operator's side-effect class is what the policy switches on, and no server chooses its own. See [MCP Tools](MCP-Tools).
 
+## The form it is handed, and its identity
+
+Since v0.5.0 a policy is handed the request's arguments and its tool's input schema in `PolicyJSON` form: keys sorted, no insignificant whitespace, numbers as written, and no HTML escaping, so `&&` stays `&&`. The loop, a gate, a resume, and a re-check all hand the same bytes for one request. A policy that unmarshals what it is handed is unaffected; one that matches bytes sees one form wherever it is asked. A policy that copies the arguments into its approval's capability or presentation copies them in this form, and the approval's hash is unchanged. See [Upgrading to v0.5](Upgrading-to-v0.5#the-behaviour-you-could-notice-the-policy-form).
+
+A policy can name itself:
+
+```go
+func (p MyPolicy) PolicyID() string { return "my-rules v3" }
+```
+
+A policy with that method implements `IdentifiedPolicy`. Its identity is recorded on each step it evaluated and in that step's `step.policy` event, so a [re-check](Re-checking-a-Run) can say whether the policy given is the one that decided. Make it change whenever a decision could: a version, or a hash of the rules. It must be at most 256 bytes, valid UTF-8, and free of control characters, or `NewDriver` and `NewGate` refuse the policy. `SideEffectPolicy` is a map and does not implement the method; wrap it to give it a name, as `examples/recheck` does. A policy that decides from its request and view alone can be re-checked exactly. One that reads a clock, a file, or a service cannot.
+
 ## What a policy cannot see
 
 The model's reasoning beyond the recorded `Reason`, and anything outside the run. Domain facts such as file contents or a projected diff come through an interface the consumer supplies to the policy, testable without a model.

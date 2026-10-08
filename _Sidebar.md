@@ -2,6 +2,7 @@
 
 **Using it**
 - [Getting Started](Getting-Started)
+- [Upgrading to v0.5](Upgrading-to-v0.5)
 - [Upgrading to v0.4](Upgrading-to-v0.4)
 - [Upgrading to v0.3](Upgrading-to-v0.3)
 - [Concepts](Concepts)
@@ -19,6 +20,7 @@
 - [Run Lease](Run-Lease)
 - [Limits](Limits)
 - [Testing a Consumer](Testing-a-Consumer)
+- [Re-checking a Run](Re-checking-a-Run)
 - [Measuring Agents](Measuring-Agents)
 
 **Inside it**

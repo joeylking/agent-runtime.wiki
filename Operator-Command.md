@@ -1,13 +1,13 @@
 # The Operator Command
 
-`cmd/agentrt` is the operator surface over a runs database: list runs, show one, print its audit log, and approve, reject, or cancel. It reads and it decides; it never executes a step, never creates a database, and never migrates one. Both consumers had written the same command, so it is in the core module and adds no dependency.
+`cmd/agentrt` is the operator surface over a runs database: list runs, show one, print its audit log, approve, reject, or cancel, and, since v0.5.0, check the audit log's hash chain. It reads and it decides; it never executes a step, never creates a database, and never migrates one. Both consumers had written the same command, so it is in the core module and adds no dependency.
 
 ```sh
 go run ./cmd/agentrt -db runs.db runs
-go install github.com/joeylking/agent-runtime/cmd/agentrt@v0.4.0
+go install github.com/joeylking/agent-runtime/cmd/agentrt@v0.5.0
 ```
 
-Build it from the same release as the consumer that owns the database. It refuses a database on any other schema version and says which side is newer.
+Build it from the same release as the consumer that owns the database. It refuses a database on any other schema version and says which side is newer. In particular a v0.4.0 binary refuses a database v0.5.0 has migrated, and stopping every older binary before the first open is part of [Upgrading to v0.5](Upgrading-to-v0.5).
 
 Nothing in it is privileged. It calls the same package-level `ApproveShown`, `RejectShown`, and `Cancel` that take a store and an observer rather than a driver, which is precisely why an operator can decide an approval from a machine that has no copy of the consumer's agent, tools, or policy. That also means **whoever can write the database can approve**: `-by` is a label, not a login.
 
@@ -49,7 +49,7 @@ Each refusal the runtime defines is turned into one plain sentence at exit 1, ma
 | Exit | Means |
 |---|---|
 | 0 | the command did what was asked |
-| 1 | an error: no such database or run, a refused database, an approval that is not pending, an approval that changed after it was shown, a confirmation declined at the prompt, a terminal run that cannot be cancelled |
+| 1 | an error: no such database or run, a refused database, an approval that is not pending, an approval that changed after it was shown, a confirmation declined at the prompt, a terminal run that cannot be cancelled, an event chain that is broken, a `verify -to` the chain does not reach, or a `verify -head` that is not reached or not matched |
 | 2 | a usage problem: no database named, an unknown command, a missing run id, a trailing argument, a bad flag, `approve` or `reject` with no way to confirm, an empty `-by` with `$USER` unset. The usage text is printed to stderr with it |
 
 The distinction is for scripts. A 2 means the invocation was wrong and retrying it will fail the same way; a 1 means the invocation was right and the state, or the operator, said no.
@@ -177,6 +177,36 @@ agentrt -db runs.db cancel <run> -by joey -note "no longer needed"
 ```
 
 Ends any non-terminal run as `operator_cancelled`, with `-by` (default `$USER`) and `-note`, and no confirmation step. A terminal run is refused. Cancel needs no [lease](Run-Lease): a loop still executing the run stops at its next write, and a tool it had already started has its outcome appended as a late `step.tool_finished` event. This is the way to close a run that was approved and never resumed, since an approval cannot be un-approved; see [Approvals and Resume](Approvals-and-Resume).
+
+### `verify`
+
+```sh
+agentrt -db runs.db verify [-from N] [-to N] [-head SEQ:HASH]
+```
+
+Checks the hash chain over every run's events and changes nothing. It opens the database read-only and reads a page at a time. `-from` and `-to` bound the range by seq, and `-to` past the last event fails. It prints the chain's head, then either "intact" with the seq and hash of the last event checked, or the first event that does not chain with the hash expected and the hash found:
+
+```
+head: seq 20 27e4a4f4...
+intact: 20 event(s), seq 1 to 20
+last checked: seq 20 27e4a4f4...
+```
+
+```
+head: seq 20 27e4a4f4...
+broken at seq 15: the stored hash is not the one the event's fields and the previous event's hash give
+  expected 5e5b76ea...
+  found    236bb02f...
+error: the event chain is broken at seq 15
+```
+
+The command prints the whole hashes; they are shortened here. With `-json` the intact result is an object with the head, the range, the last hash, the count checked, and `"intact": true`.
+
+**`-head SEQ:HASH`** is a head kept elsewhere: from an earlier `verify`'s "last checked" line, or from `export.Follower.Head` ([Exporting Events](Exporting-Events#the-head-of-the-chain)). It fails, at exit 1, unless the walk reaches that seq with no break and the event there still has that hash. Without it, `verify` cannot see a chain cut at its end, because a shorter chain is still a chain (`TestVerify_CutDatabaseFailsAKeptHead`).
+
+**What an intact result means.** The events are unaltered only up to a head kept where whoever can write the database cannot reach. Such a writer can recompute every hash after a row they changed, or cut events from the end, and the chain still verifies; keep the last checked seq and hash, and pass them back as `-head` next time. The chain covers events only, not the state tables, and an event stored before migration 6 carries no claim beyond the backfill. [Re-checking a Run](Re-checking-a-Run#what-the-chain-proves) says this in full.
+
+Exit 0 is an intact chain, and 1 a break, a `-to` not reached, or a `-head` not reached or not matched. Exit 2 is bad arguments, which are refused before the database is opened: a `-head` that is not `SEQ:HASH`, a `-head` seq past `-to` or before `-from`, a negative number, or an unexpected argument (`TestVerify_IntactChainExitsZero`, `TestVerify_BrokenChainExitsOne`, `TestVerify_BadArgumentsAreUsage`).
 
 ## Why there is no `resume`
 

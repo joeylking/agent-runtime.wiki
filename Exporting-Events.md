@@ -6,7 +6,7 @@ Operators already have a tracing tool, and an agent's runs are worth seeing in i
 go get github.com/joeylking/agent-runtime/export/otel
 ```
 
-The module's first tag, v0.1.0, required core v0.3.1, which is the first release with the `export` package its example imports. v0.1.1 requires core v0.4.0 and adds one span attribute, `agentrt.decision.origin`, which carries a decision's [origin](The-Gate#decisionorigin) when its payload names one.
+The module's first tag, v0.1.0, required core v0.3.1, which is the first release with the `export` package its example imports. v0.1.1 requires core v0.4.0 and adds one span attribute, `agentrt.decision.origin`, which carries a decision's [origin](The-Gate#decisionorigin) when its payload names one. v0.1.2 requires core v0.5.0 and adds two more, `agentrt.policy.id` and `agentrt.policy.spec_hash`.
 
 This works because of a property the runtime already had: [events are committed in the same transaction as the state change they explain](Persistence-and-Inspection#how-a-transition-is-written), so the table is complete and a follower needs no other input. Nothing is reconstructed, and nothing needs the consumer's agent, tools, or policy.
 
@@ -40,6 +40,18 @@ A negative `Interval` or `PageSize` is an error. `Follow` returns `ctx.Err()` wh
 **Cursors.** `Cursor` is two methods, `Load` and `Save`, so a consumer can keep the position wherever it keeps its own state. `export.FileCursor` holds the `Seq` in decimal in a file, written to a temporary file in the same directory, synced, given mode `0600`, and renamed over the old one, so a crash leaves the previous cursor and never a torn file; a missing file loads as zero, and one that does not hold a number is an error. `export.MemCursor` keeps it in memory, for a follower that starts over each time or whose caller persists the `Seq` itself.
 
 **What delivery guarantees.** The cursor is saved after each page and again before `Follow` returns, including when the context was cancelled or the sink failed: the save uses a context that outlives the cancellation, and it names the last event delivered, so a follower stopped by its context and started again does not deliver an event twice, and a restart after a sink error resumes with the event that failed. That is the exactly-once the changelog describes, and it holds across clean stops and restarts. A process killed between a sink call and the save that follows it delivers again from the saved cursor, so a sink that must not act twice keys on `Seq`.
+
+### The head of the chain
+
+Since v0.5.0 the events are a hash chain ([Re-checking a Run](Re-checking-a-Run#the-event-chain)), and the follower can name the head of it as far as it has delivered:
+
+```go
+seq, hash, err := f.Head(ctx)
+```
+
+`Head` returns the seq its cursor saved, which is the last event delivered, and that event's stored hash. It is zero and empty when nothing was delivered or the cursor is nil, and `agentrt.ErrNotFound` when the event the cursor names is no longer stored. It reads the cursor and one row and changes nothing, so it may be called while `Follow` runs, with a cursor safe for that, as `FileCursor` is. Events not yet delivered do not move it (`TestFollower_HeadIsTheChainAsFarAsDelivered`).
+
+Keep the pair beside what the sink wrote, where whoever can write the database cannot reach, and check it later with `agentrt verify -head SEQ:HASH` ([The Operator Command](Operator-Command#verify)), which fails unless the chain reaches that seq with no break and the event there still has that hash. The hash covers every run's events up to that seq, a follower of one run included, because the chain is the whole database's. The JSON Lines record is unchanged: `Event` has no hash field (`TestJSONL_RecordIsByteStable`).
 
 ## The JSON Lines sink
 
@@ -106,6 +118,8 @@ Names are stable, and a release that changes one says so in the changelog. "text
 | `agentrt.policy.outcome` | step | `step.policy` | allow, deny, abort, require_approval |
 | `agentrt.policy.reason` | step | `step.policy` | text |
 | `agentrt.policy.kind` | step | `step.policy` | approval kind, for require_approval |
+| `agentrt.policy.id` | step | `step.policy` | the policy's identity, when the policy recorded one |
+| `agentrt.policy.spec_hash` | step | `step.policy` | SHA-256 of the tool spec the policy was handed |
 | `agentrt.tool.name` | step, late | `step.tool_started`, `step.tool_finished` | registered tool name |
 | `agentrt.tool.duration_ms` | step, late | `step.tool_finished` | int |
 | `agentrt.tool.summary` | step, late | `step.tool_finished` | text |

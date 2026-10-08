@@ -8,7 +8,7 @@ A consumer of the runtime owns three things the runtime cannot test for it: its 
 import "github.com/joeylking/agent-runtime/testkit"
 ```
 
-It has four parts: an interruption harness that crashes the loop at a chosen point and resumes it, a policy conformance table, schema fuzzing of tool arguments, and a check that an agent renders the same model request every time. It shipped in v0.3.1. This page is about testing a consumer; [Testing](Testing) is about testing the runtime itself.
+It has four parts: an interruption harness that crashes the loop at a chosen point and resumes it, a policy conformance table, schema fuzzing of tool arguments, and a check that an agent renders the same model request every time. It shipped in v0.3.1. Since v0.5.0 it also has [helpers that re-check a run under a policy](#re-checking-a-policy). This page is about testing a consumer; [Testing](Testing) is about testing the runtime itself.
 
 ## The interruption harness
 
@@ -156,6 +156,29 @@ An agent that builds a model request from the recorded steps must build the same
 
 `testkit.SameRenders(t, fresh, crashes...)` runs the scenario `fresh` returns twice, with the same crashes, and fails unless the agent `fresh` returns renders a byte-identical request from what the two runs handed their agents at every decision, those after a pause or a crash included. `fresh` is called once per run, so state is not shared between them, and a deterministic `Now` and `NewID` in the scenario make the two records identical in ids and times, which an agent that renders either depends on. A failure names the decision and the first message that differs. See [Rendering Model Context](Rendering-Model-Context) and [Models and Replay](Models-and-Replay).
 
+## Re-checking a policy
+
+A policy is a pure function of the request and the view only if it reads nothing else. The conformance table tests it on the requests you write. The re-check helpers test it on a run that happened: they hand each policy evaluation the run recorded back to the policy, rebuilt as the policy saw it, with `agentrt.Recheck`, and fail the test on a difference. See [Re-checking a Run](Re-checking-a-Run) for what is recorded and what a re-check does and does not prove.
+
+```go
+// the scenario's own policy decides the run again, after it has run
+res := testkit.Run(t, testkit.Scenario{Tools: tools, Policy: policy, Agent: agent, Recheck: true})
+
+// a stricter policy: exactly step 2 would have been stopped
+rep := testkit.RecheckDiffers(t, store, runID, stricter, 2)
+```
+
+| Helper | Fails the test when |
+|---|---|
+| `Recheck(t, store, runID, policy)` | any evaluation differs from the one recorded |
+| `RecheckDiffers(t, store, runID, policy, steps...)` | the steps whose evaluations differ are not exactly the ones named, by index |
+| `RecheckPartial(t, store, runID, policy, steps...)` | as `RecheckDiffers`, but passes evaluations that are not re-checkable, and a run with none re-checked |
+| `Scenario.Recheck` | set to true, `Run` re-checks the scenario's run under its own `Policy` once it has run; a policy that reads outside state fails it |
+
+**They fail when nothing was re-checked.** `Recheck`, `RecheckDiffers`, and `Scenario.Recheck` fail a re-check that proves nothing: one that re-checked no evaluation, a run recorded before v0.5.0, one whose only evaluation met a policy error, one that asked the policy nothing, and any with an evaluation left out as not re-checkable (`TestRecheck_FailsWhenNothingWasRechecked`). A test that passes because it checked nothing is the failure to avoid. `RecheckPartial` is for a run the record cannot rebuild whole. Each helper returns the report, and a failure includes it as text.
+
+A policy that decides from its request and view passes, and one that reads a clock, a counter, a file, or a service may fail (`TestRecheck_ScenarioPolicyThatDecidesFromItsInputPasses`, `TestRecheck_PolicyThatReadsOutsideStateFails`). The failure is a finding about the policy. A policy that reads outside state for a reason it can name, as repo-steward's reads workspace facts, cannot be re-checked exactly; it keeps `Scenario.Recheck` off and tests what it can with the conformance table.
+
 ## What it cannot reach
 
 The harness crashes at the points listed above and at every pause, and no others, because the public API reaches nothing else. It cannot crash inside one transaction, between a tool's own journal writes, or during a model dispatch. A consumer whose tools keep their own journal still injects faults at those writes itself, as [Testing](Testing#patterns) describes, and drives `Resume`; the harness gives it the runtime's side of that bargain.
@@ -172,4 +195,4 @@ The roadmap's done-when is that both consumers replace their own interruption an
 
 ## Next
 
-[Measuring Agents](Measuring-Agents) is for scoring what an agent does rather than proving what the runtime promises. [Writing a Policy](Writing-a-Policy) and [Writing Tools](Writing-Tools) are what this page tests.
+[Measuring Agents](Measuring-Agents) is for scoring what an agent does rather than proving what the runtime promises. [Writing a Policy](Writing-a-Policy) and [Writing Tools](Writing-Tools) are what this page tests. [Re-checking a Run](Re-checking-a-Run) is what the re-check helpers are built on.

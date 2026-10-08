@@ -5,10 +5,11 @@
 | Table | Rows |
 |---|---|
 | `runs` | id, goal, status, reason, result, limits, totals for steps, model calls, tokens, cost, active time, timestamps, and the lease owner and expiry |
-| `steps` | id, run, index, status, decision, policy decision, observation with content hash, timestamps |
+| `steps` | id, run, index, status, decision, policy decision, observation with content hash, the hash of the tool's spec, the policy's identity, timestamps |
 | `model_calls` | id, run, step, attempt, status, model, usage, latency, cost, error |
 | `approvals` | id, run, step, kind, capability, presentation, request, hash, status, decided by, note, expiry |
-| `events` | sequence, run, step, time, type, payload |
+| `events` | sequence, run, step, time, type, payload, hash |
+| `tool_specs` | each distinct tool spec, once, under the hash of its canonical JSON |
 | `schema_migrations` | applied versions |
 
 Tables are the state. Events are the explanation. Nothing is reconstructed by replaying events.
@@ -40,6 +41,8 @@ A path containing `?`, `#`, or `%` opens the file it names.
 Migrations are forward only, and a released one is never edited (`TestStore_ReleasedMigrationsAreUnchanged`). They are read and applied **in one immediate transaction**, so two processes opening the same new file at once are safe: the second waits and then finds the work done. A database a newer build migrated is refused by `OpenStore` with `ErrSchemaVersion` rather than written by code that does not know its schema.
 
 **Migration 5**, in v0.3.0, is the [run lease](Run-Lease): two columns on `runs`. It is the first since v0.1, and a v0.2.1 database migrates with its runs intact. When it is applied, every `RUNNING` run gets a lease one `DefaultLeaseTTL` long under the placeholder owner `agentrt:pre-lease-version`, because a process of the older version may still be executing it. Every process and operator binary of an older version must be stopped before v0.3.0 first opens a database; see [Upgrading to v0.3](Upgrading-to-v0.3).
+
+**Migration 6**, in v0.5.0, adds `tool_specs`, `steps.spec_hash` and `steps.policy_id`, and `events.hash`, and computes the hash of every event already stored, in seq order, in the migration's transaction, which takes time in proportion to the log. A v0.4.0 database migrates with its runs intact and its events chained, and a v0.4.0 binary refuses it afterwards with `ErrSchemaVersion`. Every process and operator binary of v0.4.0 or earlier must be stopped before v0.5.0 first opens a database, because one still writing appends events with no hash; see [Upgrading to v0.5](Upgrading-to-v0.5). The chain is explained in [Re-checking a Run](Re-checking-a-Run#the-event-chain).
 
 ## Durability and concurrency
 

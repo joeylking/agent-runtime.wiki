@@ -72,6 +72,15 @@ With the `bench` module: declare the outcomes your agent can end in, each classe
 **How do I prove my consumer survives a crash?**
 With `testkit.Run`: give it your tools, policy, and a scripted agent, and a `Crash` at a point such as `AfterToolEffect`. It parks the loop there, closes the store the way a dead process would leave it, resumes in a fresh driver after the lease expires, and asserts that nothing re-executed on its own, an approved request executed at most once, and no step or lease was left in flight. It cannot crash inside one transaction, between a tool's own journal writes, or during a model dispatch. See [Testing a Consumer](Testing-a-Consumer).
 
+**How do I know a changed policy would not have decided a past run differently?**
+Re-check the run: `agentrt.Recheck(ctx, store, runID, newPolicy, agentrt.RecheckOptions{})`, or `testkit.RecheckDiffers` in a test, or `agentrt-proxy recheck` for the proxy's calls. Each recorded policy evaluation is rebuilt as the policy saw it and put to the new policy, and the report names the steps it would have decided otherwise. It proves the policy's answer, not the tool's behaviour, and a run recorded before v0.5.0 is not re-checkable. A policy that reads a clock, a file, or a service cannot be re-checked exactly. See [Re-checking a Run](Re-checking-a-Run).
+
+**Does `agentrt verify` prove nobody edited my database?**
+Not by itself. The events are a hash chain, and `verify` finds the first event that was altered, deleted, or reordered by anything that did not rewrite the chain after it, which catches corruption and a careless edit. Whoever can write the file can recompute the hashes and cut events from the end. It shows the record unaltered only up to a head you kept where that writer cannot reach, passed back as `-head SEQ:HASH`. The state tables are not chained. See [Re-checking a Run](Re-checking-a-Run#what-the-chain-proves).
+
+**Why did my policy see different bytes after v0.5.0?**
+It now receives the arguments and the tool's schema in `PolicyJSON` form on every path: keys sorted, no insignificant whitespace, numbers as written, no HTML escaping. Before, the loop and a resume handed different bytes. A policy that unmarshals them is unaffected. See [Upgrading to v0.5](Upgrading-to-v0.5#the-behaviour-you-could-notice-the-policy-form).
+
 **How do I see runs in my tracing tool?**
 Run `export/otel/example` beside the consumer, pointed at its database and at your collector through the standard `OTEL_*` environment. It follows the events table read-only from a separate process and sends a trace per run, with spans for the run, its steps, each model attempt, and each approval wait, and nothing in the consumer changes. What it sends is bounded, not redacted: see [Exporting Events](Exporting-Events).
 

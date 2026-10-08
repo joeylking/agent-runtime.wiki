@@ -2,7 +2,7 @@
 
 `agentrt-proxy` puts the runtime's [gate](The-Gate) in front of MCP servers for a program that is not written in Go. An MCP host is the application that runs a model and gives it tools. The host starts the proxy as one of its MCP servers. The proxy connects as a client to the real servers through the [`mcp`](MCP-Tools) module, which pins their tools and takes each tool's side-effect class from the operator, and it offers the host only those tools. Every `tools/call` the host makes is handed to a `Gate`, which records it, checks its arguments against the tool's schema, evaluates the policy, pauses on an approval bound by hash to the exact request when the policy asks, executes the upstream call itself, and records the outcome. The proxy talks to the host over stdin and stdout and opens no network listener.
 
-It lives in the nested module `github.com/joeylking/agent-runtime/proxy`, first tagged `proxy/v0.1.0` with core v0.4.0. It is a small, deliberately scoped experiment. The Go library remains the full form of the runtime: the proxy has no model, no loop, and no view of a conversation, so several of the runtime's controls cannot apply. [Decision 8](Design-Decisions#8-a-stdio-mcp-proxy-one-run-per-call) records why it is built the way it is, and `docs/proxy.md` in the repository is the authoritative account.
+It lives in the nested module `github.com/joeylking/agent-runtime/proxy`, first tagged `proxy/v0.1.0` with core v0.4.0. `proxy/v0.2.0`, with core v0.5.0, adds `agentrt-proxy recheck` and the policy's identity, `Config.PolicyID`. It is a small, deliberately scoped experiment. The Go library remains the full form of the runtime: the proxy has no model, no loop, and no view of a conversation, so several of the runtime's controls cannot apply. [Decision 8](Design-Decisions#8-a-stdio-mcp-proxy-one-run-per-call) records why it is built the way it is, and `docs/proxy.md` in the repository is the authoritative account.
 
 ## What it is and is not
 
@@ -199,6 +199,26 @@ The host then lists `fs_list_directory`, `fs_read_text_file`, `fs_write_file`, a
 
 A stdio server whose command arguments name the configuration file, a manifest, or the database, or a directory holding one, is refused at startup, in the spellings the check reads: the argument itself, the part after its first `=` or `:`, a `file://` URL's path, the rest of a short flag such as `-r/path`, and a leading `~`. Set `skip_path_check` only for a server that cannot write there (`TestConfig_RefusesAServerThatReachesTheProxysFiles`, `TestConfig_ReachCheckReadsCommonSpellings`).
 
+## Re-checking recorded calls
+
+Since `proxy/v0.2.0`:
+
+```sh
+agentrt-proxy recheck -config proxy.json [-run ID | -session NAME] [-limit N] [-current-tools] [-json]
+```
+
+`recheck` builds the policy the configuration gives the proxy now and hands it every decision the proxy's policy recorded for a call, rebuilt as it was handed then (`agentrt.Recheck`, see [Re-checking a Run](Re-checking-a-Run)). It prints, run by run, which decisions it would now make otherwise: a call whose payment is now denied, or whose approval would now be another. It re-checks one run with `-run`, or the session's newest runs, the configuration's session unless `-session` names another, at most `-limit` (default 50), read from the proxy's index of its calls. It opens the database read-only and writes nothing.
+
+It connects to no server unless `-current-tools`, which loads the pinned tools as serving does, the reach check and the pin included, and hands each request its tool's spec as loaded now, so a description reworded since makes each approval asked for that tool another approval (`TestRecheck_CurrentToolsAfterADescriptionChange`). Without it each request carries the spec it recorded. `-json` prints the reports as one JSON array.
+
+**What it covers and what it does not.** The text output ends with a summary of how many runs and decisions were re-checked, how many decisions were not re-checkable and skipped, and how many runs differ, and a line saying what the re-check covers: the gate's policy, which is the `policy` map, each rule's `outcome`, its `fixed` values, and its `rename`. It does **not** cover the rules applied before the policy: the duplicate rule, the repeat window, `max_pending`, the refusal of a rejected or expired approval, or any call refused before the gate. Without `-current-tools` it covers no change to a tool's schema or denied parameters either.
+
+It exits 0 when every run is the same and at least one decision was re-checked. It exits 1 when any differs, when no run was found (a mistyped `-session` finds none), when no decision could be re-checked (every one recorded before v0.5.0, or met a policy error), or on an error, and 2 on a usage error (`TestCLI_Recheck`, `TestCLI_RecheckOfNothingFails`).
+
+**The policy's identity.** Every decision the proxy's policy makes records `agentrt-proxy/sha256:` and the hex SHA-256 of the canonical JSON of the parts of the configuration the policy decides from: the `policy` map with `agentrt.DefaultPolicy`'s outcomes under it and, for each server by name, each rule's side effect, `outcome`, `fixed` values, and `rename`, keyed by the server's tool name (`Config.PolicyID`). Nothing else enters it: the database, the session, commands and endpoints, timeouts, descriptions, denied parameters, `hold`, `repeat_window`, `max_pending`, and the TTLs change no decision of the policy, so changing them keeps the identity (`TestConfig_PolicyIDCoversWhatThePolicyDecidesFrom`). A report says "policy unchanged" when every decision recorded the identity the configuration has now, "policy changed" when one recorded another, and "policy identity unknown" for a decision recorded before the proxy had one.
+
+**One input a re-check reads from elsewhere.** Whether a request re-runs an attempt whose outcome is unknown is named by the proxy in memory as it proposes the re-run. A re-check reads it from the interruption approval the policy asked for then, so the same configuration re-checks such a call the same (`TestRecheck_ReRunOfAnUnknownOutcomeIsTheSame`). A re-run the policy denied left no approval, and a re-check under a configuration that no longer denies it answers as it would for a fresh request.
+
 ## A demonstration with no model
 
 `proxy/example` scripts a host against a fake payment server bundled with the proxy, and needs no model, no key, and no Node:
@@ -214,6 +234,7 @@ It shows a read that runs. It shows a payment that waits, is approved from a sec
 Besides the scope at the top of this page:
 
 - The proxy reads the upstream servers' tools once, when it starts. `tools/list_changed` is ignored, so a server's new or changed tools are seen after a restart, and only after `pin` and the rules agree with them.
+- `agentrt-proxy recheck` does not re-check the rules applied before the policy, and the chain behind it proves integrity only against a head kept where the database's writers cannot reach; see [Re-checking a Run](Re-checking-a-Run#what-the-chain-proves).
 - The `max_pending` cap can be passed by one per process when several processes ask at the same moment.
 - An operator who stays away does not unblock a tool: when the approval about its unknown outcome expires, the next mutating call to the tool, or the identical call, asks the same question again in a fresh run. Until an operator approves or rejects, every other mutating call to that tool is `BLOCKED`.
 - "Not run again without an operator's approval" holds for the identical request, keyed as above. After a rejection or an expiry, a request spelled differently, `7` for `7.0` or with an optional field added, is a different request: it is blocked while the unknown outcome is unresolved, and after an operator rejected the re-run it runs under the ordinary policy, which may allow it.
@@ -227,4 +248,4 @@ Besides the scope at the top of this page:
 
 ## Next
 
-[The Gate](The-Gate) is what the proxy is built on. [MCP Tools](MCP-Tools) is the module that pins and classifies the upstream servers' tools. [Security Model](Security-Model#the-mcp-proxy) restates the proxy's trust statements by attacker, and [Approval Channels](Approval-Channels) is the other way to decide an approval. [Design Decisions](Design-Decisions#8-a-stdio-mcp-proxy-one-run-per-call) has decision 8.
+[The Gate](The-Gate) is what the proxy is built on. [MCP Tools](MCP-Tools) is the module that pins and classifies the upstream servers' tools. [Security Model](Security-Model#the-mcp-proxy) restates the proxy's trust statements by attacker, and [Approval Channels](Approval-Channels) is the other way to decide an approval. [Design Decisions](Design-Decisions#8-a-stdio-mcp-proxy-one-run-per-call) has decision 8, and [Re-checking a Run](Re-checking-a-Run) the check `recheck` is built on.

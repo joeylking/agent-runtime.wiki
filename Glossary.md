@@ -14,6 +14,8 @@
 
 **Capability.** The JSON in an approval describing exactly what would be authorized.
 
+**Chain.** The events as a hash chain, from v0.5.0. Each event's `hash` is the SHA-256 of seven netstrings over the previous event's hash, by seq across every run, and the event's own fields as stored, computed in the transaction that writes it. `Store.VerifyEvents` and `agentrt verify` find the first event that does not chain. Against whoever can write the database it proves nothing unless a head is kept elsewhere. See [Re-checking a Run](Re-checking-a-Run#the-event-chain).
+
 **Cursor.** The `Seq` of the last event a follower delivered, from which `export.Follower` resumes. `Seq` is assigned in the transaction that commits the event, so it rises in commit order across every run in a database and is never reused. The `Cursor` interface persists it, in a file (`FileCursor`) or in memory (`MemCursor`). See [Exporting Events](Exporting-Events).
 
 **Decision.** The agent's output for a step: a tool call, completion, or failure.
@@ -27,6 +29,8 @@
 **Gate.** The runtime's controls for a loop the runtime does not own (`agentrt.Gate`, from v0.4.0). The caller's loop proposes each action, and the gate records it, validates it, evaluates policy, pauses on a hash-bound approval, enforces the limits, executes the tool itself, and records the outcome. A `Driver` is a gate with an agent. See [The Gate](The-Gate).
 
 **Grant.** An approval that has been approved and not yet acted on. `Resume` executes it only if it is the step's latest approval, its hash still matches, the request still passes the tool's schema, and policy still agrees. `Limits.GrantTTL` bounds how long it may wait, and a gate judges it again at `Execute`.
+
+**Head.** The newest event of the chain as a seq and its hash. `Store.ChainHead` reads it, `export.Follower.Head` gives the one the follower has delivered up to, and `agentrt verify -head SEQ:HASH` checks a database against one kept elsewhere. It shows the record unaltered only if it was kept where the database's writers cannot reach. See [Re-checking a Run](Re-checking-a-Run#keeping-a-head).
 
 **Hint mismatch.** An MCP server annotation that contradicts the operator's classification of a tool. It refuses the tool unless the rule allows the mismatch, and the load report records the override. Annotations can only contradict a classification, never relax it.
 
@@ -50,6 +54,8 @@
 
 **ModelCaller.** The accounting wrapper that is the agent's only handle to a model.
 
+**Not re-checkable.** What `Recheck` reports for an evaluation the record cannot rebuild: one made before v0.5.0, which recorded neither the spec nor the view; a policy error, which recorded no evaluation; or a `step.policy` event or step cut by the page reads because it is longer than `MaxPageText`. A report with any is not `Complete`. See [Re-checking a Run](Re-checking-a-Run#when-a-run-cannot-be-re-checked).
+
 **Observation.** What a step produced for the agent to consider next.
 
 **Observer.** A function that receives every event after commit.
@@ -64,11 +70,17 @@
 
 **Policy.** Code that answers allow, deny, abort, or require approval for each validated tool request.
 
+**Policy form.** `PolicyJSON`, the form of a JSON value a policy is handed for a request's arguments and its tool's schema, from v0.5.0: object keys sorted, no insignificant whitespace, numbers as written, and strings escaped only as JSON requires, so `&`, `<`, and `>` are left as they are. It is the canonical form without HTML escaping, and it is the same on the loop, on resume, through a gate, and in a re-check. `agentrt.PolicyJSON` returns it. Hashes are never computed over it. See [Upgrading to v0.5](Upgrading-to-v0.5#the-behaviour-you-could-notice-the-policy-form).
+
+**Policy identity.** What a policy with a `PolicyID() string` method (`IdentifiedPolicy`) calls itself, recorded on each step it evaluated and in that `step.policy` event, so a re-check can say whether the policy given is the one that decided. Empty for a policy without the method. The proxy's is `Config.PolicyID`.
+
 **Presentation.** The JSON in an approval meant for the human reviewer.
 
 **Provider name.** What an adapter's `Name()` reports, `<provider>:<model>`. It keys the price table and the recording directory, and `Config.Name` overrides it for a consumer whose recordings already use another name.
 
 **Pseudo decision kinds.** `truncated` and `no_tool_call`: the kinds a model agent records when the model asked for nothing executable. They are deliberately not valid decisions, so the driver records an `invalid_decision` observation, the step counts against the failure limit, and the next render nudges the model.
+
+**Recheck.** `agentrt.Recheck`: replaying each policy evaluation a run recorded through a policy, rebuilt as the policy saw it, and reporting which it answers differently. It proves the policy's answer, not the tool's behaviour or the record's integrity. `testkit.Recheck` does it in a test and `agentrt-proxy recheck` for the proxy's calls. See [Re-checking a Run](Re-checking-a-Run).
 
 **Reconciliation.** The consumer's structured answer about an interrupted step.
 
@@ -93,6 +105,8 @@
 **Side-effect class.** Read-only, local mutation, remote mutation, or destructive.
 
 **Span.** A unit of an OpenTelemetry trace. `export/otel` makes one for a run, each of its steps, each model attempt, and each approval wait, with ids derived from the run's own, so a restarted exporter or a run resumed later continues the same trace. See [Exporting Events](Exporting-Events).
+
+**Spec hash.** The hex SHA-256 of the canonical JSON of a whole `ToolSpec`, `Timeout` and `Terminal` included. A tool_call step records it (`Step.SpecHash`), the spec is stored once under it in `tool_specs`, and `Store.ToolSpec` reads it back. See [Re-checking a Run](Re-checking-a-Run#what-is-recorded).
 
 **Status tool.** The one tool the proxy serves of its own, `gate_status` by default, which reports pending approvals and what came of an approved request. It executes, decides, and writes nothing.
 

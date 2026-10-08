@@ -1,6 +1,6 @@
 # Safety Properties
 
-These are the properties a consumer can rely on as of v0.3.0, which v0.3.1 through v0.4.0 only add to, each with the test that verifies it in `docs/status.md`. They are stated as what the runtime guarantees and what it leaves to the consumer. [Security Model](Security-Model) covers the same ground organized by attacker.
+These are the properties a consumer can rely on as of v0.3.0, which v0.3.1 through v0.5.0 only add to, each with the test that verifies it in `docs/status.md`. They are stated as what the runtime guarantees and what it leaves to the consumer. [Security Model](Security-Model) covers the same ground organized by attacker.
 
 ## Guaranteed by the runtime
 
